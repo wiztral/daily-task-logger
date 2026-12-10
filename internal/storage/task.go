@@ -13,44 +13,72 @@ type Task struct {
 	TimeMinutes int
 }
 
-var taskRegex = regexp.MustCompile(`^- \[( |x)\] (.*?) \(Time: (.*?)\)`)
-var simpleRegex = regexp.MustCompile(`^- \[( |x)\] (.*)`)
-var linkRegex = regexp.MustCompile(`^\[(.*?)\]\((.*?)\)$`)
+// taskRegex matches a full task line. The description is greedy and the
+// time suffix is anchored to the end of the line, so a description that
+// itself contains " (Time: ...)" round-trips intact.
+var taskRegex = regexp.MustCompile(`^- \[([ xX])\] (.*) \(Time: ([^()]*)\)\s*$`)
+var simpleRegex = regexp.MustCompile(`^- \[([ xX])\] (.*)$`)
 
+// ParseLine parses a markdown task line ("- [ ] ..." or "- [x]/[X] ...").
+// It returns nil for any other line.
 func ParseLine(line string) *Task {
-	matches := taskRegex.FindStringSubmatch(line)
-	if len(matches) == 4 {
-		desc := matches[2]
-		url := ""
-		if linkMatches := linkRegex.FindStringSubmatch(desc); len(linkMatches) == 3 {
-			desc = linkMatches[1]
-			url = linkMatches[2]
-		}
+	if matches := taskRegex.FindStringSubmatch(line); matches != nil {
+		desc, url := parseDescription(matches[2])
 		return &Task{
-			Done:        matches[1] == "x",
+			Done:        matches[1] != " ",
 			Description: desc,
 			URL:         url,
 			TimeMinutes: parseTime(matches[3]),
 		}
 	}
 
-	matches = simpleRegex.FindStringSubmatch(line)
-	if len(matches) == 3 {
-		desc := matches[2]
-		url := ""
-		if linkMatches := linkRegex.FindStringSubmatch(desc); len(linkMatches) == 3 {
-			desc = linkMatches[1]
-			url = linkMatches[2]
-		}
+	if matches := simpleRegex.FindStringSubmatch(line); matches != nil {
+		desc, url := parseDescription(matches[2])
 		return &Task{
-			Done:        matches[1] == "x",
+			Done:        matches[1] != " ",
 			Description: desc,
 			URL:         url,
-			TimeMinutes: 0,
 		}
 	}
 
 	return nil
+}
+
+// parseDescription splits a raw description into text and URL. A raw value
+// of the form "[title](url)" is a link; brackets in plain text are escaped
+// on write (see escapeText) so they are not mistaken for one.
+func parseDescription(raw string) (desc, url string) {
+	if strings.HasPrefix(raw, "[") && strings.HasSuffix(raw, ")") {
+		for i := 1; i < len(raw)-1; i++ {
+			switch raw[i] {
+			case '\\':
+				i++
+			case ']':
+				if raw[i+1] == '(' {
+					return unescapeText(raw[1:i]), raw[i+2 : len(raw)-1]
+				}
+			}
+		}
+	}
+	return unescapeText(raw), ""
+}
+
+var textEscaper = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`)
+
+func escapeText(s string) string { return textEscaper.Replace(s) }
+
+func unescapeText(s string) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && strings.IndexByte(`\[]`, s[i+1]) >= 0 {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 func parseTime(s string) int {
@@ -78,9 +106,9 @@ func (t Task) String() string {
 	if t.Done {
 		doneStr = "x"
 	}
-	desc := t.Description
+	desc := escapeText(t.Description)
 	if t.URL != "" {
-		desc = fmt.Sprintf("[%s](%s)", t.Description, t.URL)
+		desc = fmt.Sprintf("[%s](%s)", desc, t.URL)
 	}
 	return fmt.Sprintf("- [%s] %s (Time: %s)", doneStr, desc, FormatMinutes(t.TimeMinutes))
 }

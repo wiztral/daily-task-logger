@@ -229,8 +229,10 @@ func (m *Model) switchWorkspace(name string) {
 	if name == "" {
 		return
 	}
+	if err := m.Store.SetWorkspace(name); err != nil {
+		return
+	}
 	m.Workspace = name
-	m.Store.SetWorkspace(name)
 	m.Tasks, _ = m.Store.LoadTasks(m.CurrentDate)
 	m.Cursor = 0
 }
@@ -348,7 +350,7 @@ func parseDuration(s string) (int, bool) {
 }
 
 func (m *Model) loadLinksIntoList() {
-	links, _ := storage.LoadLinks(m.Store.GetWorkspaceDir())
+	links, _ := storage.LoadLinks(m.Store.WorkspaceDir())
 	items := make([]list.Item, len(links))
 	for i, l := range links {
 		items[i] = linkItem{link: l}
@@ -378,12 +380,12 @@ func (m Model) handleAddLinkInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.LinkInput.SetValue("")
 			return m, textinput.Blink
 		} else if m.Mode == ModeAddLinkURL {
-			links, _ := storage.LoadLinks(m.Store.GetWorkspaceDir())
+			links, _ := storage.LoadLinks(m.Store.WorkspaceDir())
 			links = append(links, storage.Link{
 				Title: m.NewLinkTitle,
 				URL:   val,
 			})
-			storage.SaveLinks(m.Store.GetWorkspaceDir(), links)
+			storage.SaveLinks(m.Store.WorkspaceDir(), links)
 			m.Mode = ModeNav
 			return m, nil
 		}

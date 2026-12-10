@@ -47,3 +47,38 @@ func TestFormatMinutes(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLineUppercaseX(t *testing.T) {
+	got := ParseLine("- [X] Shouty (Time: 5m)")
+	if got == nil || !got.Done || got.Description != "Shouty" || got.TimeMinutes != 5 {
+		t.Fatalf("ParseLine([X]) = %+v", got)
+	}
+}
+
+func TestParseLineNonTask(t *testing.T) {
+	for _, line := range []string{"", "# Heading", "some note", "  - [ ] indented", "- [y] nope", "- [ ]"} {
+		if got := ParseLine(line); got != nil {
+			t.Errorf("ParseLine(%q) = %+v, want nil", line, got)
+		}
+	}
+}
+
+func TestTaskStringRoundTrip(t *testing.T) {
+	tasks := []Task{
+		{Description: "plain", TimeMinutes: 30},
+		{Done: true, Description: "has (Time: 5m) inside", TimeMinutes: 90},
+		{Description: "[a](b)"},
+		{Description: `back\slash [x] and \[`},
+		{Description: "title]with(bracket", URL: "https://e.x/wiki/Foo_(bar)"},
+		{Description: "", URL: "u"},
+		{Description: "trailing paren (Time: 1h)"},
+		{Description: "  spaced  "},
+	}
+	for _, want := range tasks {
+		line := want.String()
+		got := ParseLine(line)
+		if got == nil || *got != want {
+			t.Errorf("round trip via %q: got %+v, want %+v", line, got, want)
+		}
+	}
+}

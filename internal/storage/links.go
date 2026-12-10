@@ -2,6 +2,9 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -13,29 +16,35 @@ type Link struct {
 
 func LoadLinks(workspaceDir string) ([]Link, error) {
 	path := filepath.Join(workspaceDir, "links.json")
-	if _, err := os.Stat(path); os.IsNotExist(err) {
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
 		return []Link{}, nil
 	}
-
-	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read links: %w", err)
 	}
 
 	var links []Link
 	if err := json.Unmarshal(data, &links); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 
 	return links, nil
 }
 
+// SaveLinks atomically writes links to workspaceDir/links.json, creating the
+// workspace directory if needed.
 func SaveLinks(workspaceDir string, links []Link) error {
 	path := filepath.Join(workspaceDir, "links.json")
 	data, err := json.MarshalIndent(links, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("encode links: %w", err)
 	}
-
-	return os.WriteFile(path, data, 0644)
+	if err := os.MkdirAll(workspaceDir, dirPerm); err != nil {
+		return fmt.Errorf("save links: create workspace dir: %w", err)
+	}
+	if err := writeFileAtomic(path, data); err != nil {
+		return fmt.Errorf("save links: %w", err)
+	}
+	return nil
 }
