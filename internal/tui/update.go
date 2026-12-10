@@ -2,6 +2,8 @@ package tui
 
 import (
 	"daily-task-logger/internal/storage"
+	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/list"
@@ -20,7 +22,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
 		m.Height = msg.Height
-		m.LinkList.SetSize(msg.Width, msg.Height)
+		// Leave room for the help and error lines below the list.
+		m.LinkList.SetSize(msg.Width, max(msg.Height-2, 0))
 	case tea.KeyMsg:
 		// A keypress starts a new action; drop the previous action's error.
 		m.Error = nil
@@ -28,7 +31,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	if m.Mode == ModeSearchLinks {
 		if keyMsg, ok := msg.(tea.KeyMsg); ok {
-			if keyMsg.String() == "ctrl+p" {
+			if keyMsg.String() == "ctrl+c" {
+				return m, tea.Quit
+			} else if keyMsg.String() == "ctrl+p" {
 				m.LinkList.CursorUp()
 				return m, nil
 			} else if keyMsg.String() == "ctrl+n" {
@@ -50,7 +55,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.Mode = ModeNav
 				m.LinkList.ResetFilter()
 				return m, nil
-			} else if keyMsg.String() == "esc" && m.LinkList.FilterState() != list.Filtering {
+			} else if keyMsg.String() == "esc" {
 				m.Mode = ModeNav
 				m.LinkList.ResetFilter()
 				return m, nil
@@ -161,22 +166,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "y":
 		if len(m.Tasks) > 0 {
-			tomorrow := m.CurrentDate.AddDate(0, 0, 1)
-			tomorrowTasks, err := m.Store.LoadDay(tomorrow)
-			if err != nil {
-				// Never overwrite a log we could not read.
-				m.Error = err
-				return m, nil
-			}
-
-			taskToCopy := m.Tasks[m.Cursor]
-			taskToCopy.Done = false
-			taskToCopy.TimeMinutes = 0
-
-			tomorrowTasks = append(tomorrowTasks, taskToCopy)
-			if err := m.Store.SaveDay(tomorrow, tomorrowTasks); err != nil {
-				m.Error = err
-			}
+			m.rollOverSelected()
 		}
 
 	case "w":
@@ -193,25 +183,13 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "s":
 		if len(m.Tasks) > 0 {
-			m.Mode = ModeSearchLinks
-			m.LinkIntent = IntentAttach
-			if !m.loadLinksIntoList() {
-				m.Mode = ModeNav
-				return m, nil
-			}
-			m.LinkList.ResetFilter()
-			return m, nil
+			m.startLinkSearch(IntentAttach)
 		}
 
 	case "S":
-		m.Mode = ModeSearchLinks
-		m.LinkIntent = IntentCreate
-		if !m.canEdit() || !m.loadLinksIntoList() {
-			m.Mode = ModeNav
-			return m, nil
+		if m.canEdit() {
+			m.startLinkSearch(IntentCreate)
 		}
-		m.LinkList.ResetFilter()
-		return m, nil
 
 	case "v":
 		if len(m.Tasks) > 0 && m.Tasks[m.Cursor].URL != "" {
@@ -350,6 +328,53 @@ func (m *Model) setOrAdjustTime(input string) error {
 	return nil
 }
 
+// rollOverSelected copies the selected unfinished task to the next day, with
+// its time reset. It refuses done tasks, does not add a task tomorrow already
+// has (same description and URL), and never saves over a log it could not
+// read. Outcomes other than a successful copy are reported via Error.
+func (m *Model) rollOverSelected() {
+	task := m.Tasks[m.Cursor]
+	if task.Done {
+		m.Error = errors.New("task is already done; only unfinished tasks are rolled over")
+		return
+	}
+
+	tomorrow := m.CurrentDate.AddDate(0, 0, 1)
+	tomorrowTasks, err := m.Store.LoadDay(tomorrow)
+	if err != nil {
+		// Never overwrite a log we could not read.
+		m.Error = err
+		return
+	}
+	for _, t := range tomorrowTasks {
+		if t.Description == task.Description && t.URL == task.URL {
+			m.Error = fmt.Errorf("task was already rolled over to %s", tomorrow.Format("Mon, Jan 2"))
+			return
+		}
+	}
+
+	task.Done = false
+	task.TimeMinutes = 0
+	tomorrowTasks = append(tomorrowTasks, task)
+	if err := m.Store.SaveDay(tomorrow, tomorrowTasks); err != nil {
+		m.Error = err
+	}
+}
+
+// startLinkSearch enters link-search mode with the given intent, with the
+// list already in filtering mode so typing narrows it immediately. If the
+// links cannot be loaded it stays in the current mode and sets Error.
+func (m *Model) startLinkSearch(intent LinkIntent) {
+	m.LinkList.ResetFilter()
+	m.LinkList.SetFilterState(list.Filtering)
+	if !m.loadLinksIntoList() {
+		m.LinkList.ResetFilter()
+		return
+	}
+	m.Mode = ModeSearchLinks
+	m.LinkIntent = intent
+}
+
 // loadLinksIntoList fills LinkList from the current workspace's links. On
 // failure it sets Error and returns false.
 func (m *Model) loadLinksIntoList() bool {
@@ -362,7 +387,11 @@ func (m *Model) loadLinksIntoList() bool {
 	for i, l := range links {
 		items[i] = linkItem{link: l}
 	}
-	m.LinkList.SetItems(items)
+	// While filtering, SetItems returns the (synchronous) filter command;
+	// apply it now so the full list shows before the first keystroke.
+	if cmd := m.LinkList.SetItems(items); cmd != nil {
+		m.LinkList, _ = m.LinkList.Update(cmd())
+	}
 	return true
 }
 

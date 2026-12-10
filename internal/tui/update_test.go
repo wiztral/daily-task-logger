@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -217,6 +218,196 @@ func TestInvalidTimeInputShowsError(t *testing.T) {
 	}
 	if !strings.Contains(m.View(), "invalid duration") {
 		t.Errorf("View does not show the time error:\n%s", m.View())
+	}
+}
+
+func addTask(t *testing.T, m Model, desc string) Model {
+	t.Helper()
+	m = press(t, m, "o")
+	m.TextInput.SetValue(desc)
+	m = press(t, m, "enter")
+	if m.Error != nil {
+		t.Fatalf("adding task %q: %v", desc, m.Error)
+	}
+	return m
+}
+
+func TestRolloverRefusesDoneTask(t *testing.T) {
+	m, s := newTestModel(t)
+	m = addTask(t, m, "finished")
+	m = press(t, m, "enter") // mark done
+	if !m.Tasks[0].Done {
+		t.Fatal("setup: task not done")
+	}
+
+	m = press(t, m, "y")
+	if m.Error == nil || !strings.Contains(m.Error.Error(), "done") {
+		t.Errorf("expected a refusal for a done task, got %v", m.Error)
+	}
+	tomorrow, err := s.LoadDay(m.CurrentDate.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tomorrow) != 0 {
+		t.Errorf("done task was rolled over: %v", tomorrow)
+	}
+}
+
+func TestRolloverTwiceDoesNotDuplicate(t *testing.T) {
+	m, s := newTestModel(t)
+	m = addTask(t, m, "carry me")
+	m.Tasks[0].TimeMinutes = 30
+
+	m = press(t, m, "y")
+	if m.Error != nil {
+		t.Fatalf("first rollover failed: %v", m.Error)
+	}
+	m = press(t, m, "y")
+	if m.Error == nil || !strings.Contains(m.Error.Error(), "already rolled over") {
+		t.Errorf("second rollover not reported as already done: %v", m.Error)
+	}
+
+	tomorrow, err := s.LoadDay(m.CurrentDate.AddDate(0, 0, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tomorrow) != 1 {
+		t.Fatalf("tomorrow has %d tasks, want 1: %v", len(tomorrow), tomorrow)
+	}
+	if got := tomorrow[0]; got.Description != "carry me" || got.Done || got.TimeMinutes != 0 {
+		t.Errorf("rolled-over task = %+v", got)
+	}
+}
+
+// update sends msg to m, then runs the returned command (briefly) and feeds
+// back any list filter results, as the Bubbletea runtime would.
+func update(t *testing.T, m Model, msg tea.Msg) (Model, tea.Cmd) {
+	t.Helper()
+	next, cmd := m.Update(msg)
+	m = next.(Model)
+	for _, fm := range filterResults(cmd) {
+		next, _ = m.Update(fm)
+		m = next.(Model)
+	}
+	return m, cmd
+}
+
+func filterResults(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	ch := make(chan tea.Msg, 1)
+	go func() { ch <- cmd() }()
+	select {
+	case msg := <-ch:
+		switch msg := msg.(type) {
+		case list.FilterMatchesMsg:
+			return []tea.Msg{msg}
+		case tea.BatchMsg:
+			var out []tea.Msg
+			for _, c := range msg {
+				out = append(out, filterResults(c)...)
+			}
+			return out
+		}
+	case <-time.After(50 * time.Millisecond): // e.g. cursor blink ticks
+	}
+	return nil
+}
+
+func isQuit(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	ch := make(chan tea.Msg, 1)
+	go func() { ch <- cmd() }()
+	select {
+	case msg := <-ch:
+		switch msg := msg.(type) {
+		case tea.QuitMsg:
+			return true
+		case tea.BatchMsg:
+			for _, c := range msg {
+				if isQuit(c) {
+					return true
+				}
+			}
+		}
+	case <-time.After(50 * time.Millisecond):
+	}
+	return false
+}
+
+func newLinkSearchModel(t *testing.T) Model {
+	t.Helper()
+	m, s := newTestModel(t)
+	links := []storage.Link{
+		{Title: "Go docs", URL: "https://go.dev/doc"},
+		{Title: "Bubbletea", URL: "https://github.com/charmbracelet/bubbletea"},
+		{Title: "Quarterly report", URL: "https://example.com/q"},
+	}
+	if err := s.SaveLinks(links); err != nil {
+		t.Fatal(err)
+	}
+	m = press(t, m, "S")
+	if m.Mode != ModeSearchLinks || m.Error != nil {
+		t.Fatalf("link search not started: mode=%v err=%v", m.Mode, m.Error)
+	}
+	return m
+}
+
+func TestLinkSearchStartsFiltering(t *testing.T) {
+	m := newLinkSearchModel(t)
+	if m.LinkList.FilterState() != list.Filtering {
+		t.Fatalf("filter state = %v, want Filtering", m.LinkList.FilterState())
+	}
+	if n := len(m.LinkList.VisibleItems()); n != 3 {
+		t.Fatalf("before typing, %d links visible, want 3", n)
+	}
+
+	for _, r := range "bubble" {
+		m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	visible := m.LinkList.VisibleItems()
+	if len(visible) != 1 || visible[0].(linkItem).link.Title != "Bubbletea" {
+		t.Fatalf("typing did not narrow the list: %v", visible)
+	}
+
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.Mode != ModeNav || len(m.Tasks) != 1 || m.Tasks[0].Description != "Bubbletea" {
+		t.Errorf("enter did not create the task: mode=%v tasks=%v", m.Mode, m.Tasks)
+	}
+}
+
+func TestLinkSearchQDoesNotQuit(t *testing.T) {
+	m := newLinkSearchModel(t)
+
+	// While typing a filter, q is text.
+	m, cmd := update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	if isQuit(cmd) {
+		t.Fatal("q while filtering quit the app")
+	}
+	if m.Mode != ModeSearchLinks || m.LinkList.FilterValue() != "q" {
+		t.Fatalf("q not typed into filter: mode=%v filter=%q", m.Mode, m.LinkList.FilterValue())
+	}
+
+	// With the filter accepted (not typing), q still must not quit.
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyTab})
+	if m.LinkList.FilterState() == list.Filtering {
+		t.Fatal("setup: filter not accepted")
+	}
+	m, cmd = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
+	if isQuit(cmd) {
+		t.Fatal("q in link search quit the app")
+	}
+	if m.Mode != ModeSearchLinks {
+		t.Errorf("q left link search: mode=%v", m.Mode)
+	}
+
+	// Esc returns to navigation.
+	m = press(t, m, "esc")
+	if m.Mode != ModeNav {
+		t.Errorf("esc did not leave link search: mode=%v", m.Mode)
 	}
 }
 

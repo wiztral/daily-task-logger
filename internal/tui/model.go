@@ -25,8 +25,13 @@ const (
 	ModeAddLinkURL
 )
 
+// LinkIntent says what choosing a link in link search does.
+type LinkIntent int
+
 const (
-	IntentAttach = iota
+	// IntentAttach attaches the chosen link to the selected task.
+	IntentAttach LinkIntent = iota
+	// IntentCreate creates a new task from the chosen link.
 	IntentCreate
 )
 
@@ -70,7 +75,7 @@ type Model struct {
 	TextInput    textinput.Model
 	LinkList     list.Model
 	LinkInput    textinput.Model
-	LinkIntent   int
+	LinkIntent   LinkIntent
 	NewLinkTitle string
 	// Error is the last storage or input error, shown in the View. It is
 	// cleared on the next keypress.
@@ -94,6 +99,8 @@ func NewModel(s *storage.Store) Model {
 	ll := list.New([]list.Item{}, linkDelegate{}, 0, 0)
 	ll.Title = "Search Links"
 	ll.SetShowStatusBar(false)
+	// q must type into the filter, never quit; ctrl+c is handled in Update.
+	ll.DisableQuitKeybindings()
 
 	ll.KeyMap.CursorUp = key.NewBinding(
 		key.WithKeys("up", "k", "ctrl+p"),

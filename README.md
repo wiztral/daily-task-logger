@@ -9,7 +9,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 - **Minimalist TUI**: Interactive interface built with `Bubbletea` and styled with `Lipgloss`.
 - **Vim-like Ergonomics**: Navigation and actions designed for Vim users.
 - **Flexible Time Tracking**: Log time per task with support for absolute (`1h 20m`), additive (`+15m`), or subtractive (`-10min`) inputs.
-- **Task Rollover**: Copy unfinished tasks to the next day with a single keystroke (`y`).
+- **Task Rollover**: Copy the selected unfinished task to the next day (`y`).
 - **External Task Links**: Manage, fuzzy-search, and attach external links (like Notion docs or Jira tickets) directly to your tasks, complete with browser integration.
 
 ## ⌨️ Shortcuts
@@ -28,7 +28,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 | `i` | Edit selected task description (Vim "insert") |
 | `d` | Delete selected task |
 | `Enter` | Toggle task completion status |
-| `y` | Rollover task (yank to next day) |
+| `y` | Copy the selected unfinished task to the next day |
 | `t` | Edit logged time |
 | `a` | Add a new external link to workspace store |
 | `s` | Fuzzy search links and attach to selected task |
@@ -38,7 +38,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 | `G` | Jump to bottom of list |
 | `q` | Quit application |
 
-*(When fuzzy-searching links, you can use `Ctrl+P` and `Ctrl+N` to navigate up and down without exiting the filter input).*
+*(When fuzzy-searching links, typing filters immediately; use `Ctrl+P` and `Ctrl+N` to navigate up and down without leaving the filter input, `Enter` to select and `Esc` to cancel).*
 
 ## 🛠️ Build & Installation
 

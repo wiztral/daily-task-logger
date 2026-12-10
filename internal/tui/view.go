@@ -8,10 +8,11 @@ import (
 
 func (m Model) View() string {
 	if m.Mode == ModeSearchLinks {
+		v := m.LinkList.View() + "\n" + HelpStyle.Render(m.getHelpText())
 		if e := m.errorLine(); e != "" {
-			return m.LinkList.View() + "\n" + e
+			v += "\n" + e
 		}
-		return m.LinkList.View()
+		return v
 	}
 
 	var s strings.Builder
@@ -86,8 +87,17 @@ func (m Model) errorLine() string {
 	return ""
 }
 
+// getHelpText returns the key hints for the current mode. They mirror the
+// Shortcuts table in the README.
 func (m Model) getHelpText() string {
-	return "w: ws • [/]: cycle • j/k: move • o: add • i: edit • d: del • t: time • a/s/S/v: links • enter: tgl • y: roll • h/l: day • q: quit"
+	if m.Mode == ModeSearchLinks {
+		return "type: filter • ctrl+p/ctrl+n: up/down • enter: select • esc: cancel"
+	}
+	return strings.Join([]string{
+		"j/k: cursor • J/K: move task • g/G: top/bottom • h/l: day • w: workspace • [/]: cycle",
+		"o: add • i: edit • d: delete • t: time • enter: toggle done • y: roll over to next day",
+		"a: add link • s: attach link • S: task from link • v: open link • q: quit",
+	}, "\n")
 }
 
 func (m Model) getInputPrompt() string {
