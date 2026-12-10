@@ -67,3 +67,46 @@ func TestLoadLinksCorruptFile(t *testing.T) {
 		t.Fatal("LoadLinks on corrupt file succeeded, want error")
 	}
 }
+
+func TestAddLinkAppends(t *testing.T) {
+	s := newTestStore(t)
+	first := Link{Title: "Docs", URL: "https://example.com/docs"}
+	second := Link{Title: "Wiki", URL: "https://example.com/wiki"}
+	for _, l := range []Link{first, second} {
+		if err := s.AddLink(l); err != nil {
+			t.Fatalf("AddLink(%+v): %v", l, err)
+		}
+	}
+	got, err := s.LoadLinks()
+	if err != nil {
+		t.Fatalf("LoadLinks: %v", err)
+	}
+	if want := []Link{first, second}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after AddLink:\n got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAddLinkDoesNotOverwriteUnreadableFile(t *testing.T) {
+	s := newTestStore(t)
+	if err := os.MkdirAll(s.WorkspaceDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.WorkspaceDir(), linksFile)
+	if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddLink(Link{Title: "Docs", URL: "https://example.com"}); err == nil {
+		t.Fatal("AddLink on corrupt links file: want error, got nil")
+	}
+	if data, _ := os.ReadFile(path); string(data) != "not json" {
+		t.Fatalf("links file was overwritten: %q", data)
+	}
+}
+
+func TestLinkNewTask(t *testing.T) {
+	got := Link{Title: "Docs", URL: "https://example.com"}.NewTask()
+	want := Task{Description: "Docs", URL: "https://example.com"}
+	if got != want {
+		t.Fatalf("NewTask = %+v, want %+v", got, want)
+	}
+}

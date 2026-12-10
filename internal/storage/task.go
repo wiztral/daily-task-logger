@@ -25,28 +25,32 @@ var simpleRegex = regexp.MustCompile(`^- \[([ xX])\] (.*)$`)
 // It returns nil for any other line. A "(Time: ...)" suffix that is not a
 // valid duration is kept as part of the description rather than dropped.
 func ParseLine(line string) *Task {
+	done, rawDesc, minutes, ok := matchLine(line)
+	if !ok {
+		return nil
+	}
+	desc, url := parseDescription(rawDesc)
+	return &Task{
+		Done:        done != " ",
+		Description: desc,
+		URL:         url,
+		TimeMinutes: minutes,
+	}
+}
+
+// matchLine splits a task line into its checkbox mark, raw description and
+// logged minutes. A line with a valid "(Time: ...)" suffix yields its
+// duration; any other task line yields the whole rest as the description.
+func matchLine(line string) (done, rawDesc string, minutes int, ok bool) {
 	if matches := taskRegex.FindStringSubmatch(line); matches != nil {
-		if minutes, err := ParseDuration(matches[3]); err == nil {
-			desc, url := parseDescription(matches[2])
-			return &Task{
-				Done:        matches[1] != " ",
-				Description: desc,
-				URL:         url,
-				TimeMinutes: minutes,
-			}
+		if d, err := ParseDuration(matches[3]); err == nil {
+			return matches[1], matches[2], d, true
 		}
 	}
-
 	if matches := simpleRegex.FindStringSubmatch(line); matches != nil {
-		desc, url := parseDescription(matches[2])
-		return &Task{
-			Done:        matches[1] != " ",
-			Description: desc,
-			URL:         url,
-		}
+		return matches[1], matches[2], 0, true
 	}
-
-	return nil
+	return "", "", 0, false
 }
 
 // parseDescription splits a raw description into text and URL. A raw value

@@ -4,17 +4,34 @@ import (
 	"daily-task-logger/internal/storage"
 	"fmt"
 	"strings"
+
+	"github.com/charmbracelet/bubbles/textinput"
 )
 
+// View implements tea.Model: the link list in ModeSearchLinks, otherwise
+// the day's tasks with any active input below them.
 func (m Model) View() string {
-	if m.Mode == ModeSearchLinks {
-		v := m.LinkList.View() + "\n" + HelpStyle.Render(m.getHelpText())
-		if e := m.errorLine(); e != "" {
-			v += "\n" + e
-		}
-		return v
+	switch m.Mode {
+	case ModeSearchLinks:
+		return m.viewLinkSearch()
+	default:
+		return m.viewDay()
 	}
+}
 
+// viewLinkSearch renders the link list with its help and error lines.
+func (m Model) viewLinkSearch() string {
+	help, _ := m.modeText()
+	v := m.LinkList.View() + "\n" + HelpStyle.Render(help)
+	if e := m.errorLine(); e != "" {
+		v += "\n" + e
+	}
+	return v
+}
+
+// viewDay renders the header, help, tasks, active input, errors and footer.
+func (m Model) viewDay() string {
+	help, prompt := m.modeText()
 	var s strings.Builder
 
 	// Header
@@ -25,7 +42,7 @@ func (m Model) View() string {
 	s.WriteString(header + "\n")
 
 	// Nav Hints (Top)
-	s.WriteString(HelpStyle.Render(m.getHelpText()) + "\n")
+	s.WriteString(HelpStyle.Render(help) + "\n")
 
 	// Tasks
 	if len(m.Tasks) == 0 {
@@ -55,13 +72,9 @@ func (m Model) View() string {
 	}
 
 	// Input Area
-	if m.Mode != ModeNav {
-		s.WriteString("\n" + InputPromptStyle.Render(m.getInputPrompt()) + "\n")
-		if m.Mode == ModeAddLinkTitle || m.Mode == ModeAddLinkURL {
-			s.WriteString(m.LinkInput.View() + "\n")
-		} else {
-			s.WriteString(m.TextInput.View() + "\n")
-		}
+	if input := m.activeInput(); input != nil {
+		s.WriteString("\n" + InputPromptStyle.Render(prompt) + "\n")
+		s.WriteString(input.View() + "\n")
 	}
 
 	// Errors
@@ -87,50 +100,55 @@ func (m Model) errorLine() string {
 	return ""
 }
 
-// getHelpText returns the key hints for the current mode. They mirror the
+// navHelp is the key hints shown outside link search. It mirrors the
 // Shortcuts table in the README.
-func (m Model) getHelpText() string {
-	if m.Mode == ModeSearchLinks {
-		return "type: filter • ctrl+p/ctrl+n: up/down • enter: select • esc: cancel"
-	}
-	return strings.Join([]string{
-		"j/k: cursor • J/K: move task • g/G: top/bottom • h/l: day • w: workspace • [/]: cycle",
-		"o: add • i: edit • d: delete • t: time • enter: toggle done • y: roll over to next day",
-		"a: add link • s: attach link • S: task from link • v: open link • q: quit",
-	}, "\n")
-}
+var navHelp = strings.Join([]string{
+	"j/k: cursor • J/K: move task • g/G: top/bottom • h/l: day • w: workspace • [/]: cycle",
+	"o: add • i: edit • d: delete • t: time • enter: toggle done • y: roll over to next day",
+	"a: add link • s: attach link • S: task from link • v: open link • q: quit",
+}, "\n")
 
-func (m Model) getInputPrompt() string {
+// modeText returns the key hints and the input prompt for the current mode.
+// The prompt is empty in modes without an input.
+func (m Model) modeText() (help, prompt string) {
 	switch m.Mode {
+	case ModeSearchLinks:
+		return "type: filter • ctrl+p/ctrl+n: up/down • enter: select • esc: cancel", ""
 	case ModeAddTask:
-		return "Add Task:"
+		return navHelp, "Add Task:"
 	case ModeEditTask:
-		return "Edit Task:"
+		return navHelp, "Edit Task:"
 	case ModeEditTime:
-		return "Edit Time (+15m or 1h):"
+		return navHelp, "Edit Time (+15m or 1h):"
 	case ModeWorkspace:
-		return "Switch Workspace (type name):"
+		return navHelp, "Switch Workspace (type name):"
 	case ModeAddLinkTitle:
-		return "Add Link Title:"
+		return navHelp, "Add Link Title:"
 	case ModeAddLinkURL:
-		return "Add Link URL:"
+		return navHelp, "Add Link URL:"
 	default:
-		return ""
+		return navHelp, ""
 	}
 }
 
+// activeInput returns the text input the current mode reads from, or nil
+// in ModeNav and ModeSearchLinks.
+func (m *Model) activeInput() *textinput.Model {
+	switch m.Mode {
+	case ModeNav, ModeSearchLinks:
+		return nil
+	case ModeAddLinkTitle, ModeAddLinkURL:
+		return &m.LinkInput
+	default:
+		return &m.TextInput
+	}
+}
+
+// getFooter renders the mode indicator shown below the tasks.
 func (m Model) getFooter() string {
 	if m.Mode == ModeNav {
 		return ""
 	}
 
 	return fmt.Sprintf("\n%s", StatusInputStyle.Render("INPUT"))
-}
-
-func (m Model) getTotalTime() int {
-	total := 0
-	for _, t := range m.Tasks {
-		total += t.TimeMinutes
-	}
-	return total
 }

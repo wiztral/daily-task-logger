@@ -3,25 +3,33 @@ package tui
 import (
 	"daily-task-logger/internal/storage"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
 )
 
+// Mode is the TUI's current interaction mode; it decides how keys are
+// handled and what the View shows.
 type Mode int
 
 const (
+	// ModeNav is the default mode: moving around and acting on tasks.
 	ModeNav Mode = iota
+	// ModeAddTask reads the description of a new task.
 	ModeAddTask
+	// ModeEditTask reads a new description for the selected task.
 	ModeEditTask
+	// ModeEditTime reads a time to set on, or add to/subtract from, the selected task.
 	ModeEditTime
+	// ModeWorkspace reads the name of the workspace to switch to.
 	ModeWorkspace
+	// ModeSearchLinks shows the filterable list of saved links.
 	ModeSearchLinks
+	// ModeAddLinkTitle reads the title of a new saved link.
 	ModeAddLinkTitle
+	// ModeAddLinkURL reads the URL of a new saved link.
 	ModeAddLinkURL
 )
 
@@ -35,47 +43,29 @@ const (
 	IntentCreate
 )
 
-type linkItem struct {
-	link storage.Link
-}
-
-func (i linkItem) Title() string       { return i.link.Title }
-func (i linkItem) Description() string { return i.link.URL }
-func (i linkItem) FilterValue() string { return i.link.Title + " " + i.link.URL }
-
-type linkDelegate struct{}
-
-func (d linkDelegate) Height() int                               { return 1 }
-func (d linkDelegate) Spacing() int                              { return 0 }
-func (d linkDelegate) Update(msg tea.Msg, m *list.Model) tea.Cmd { return nil }
-func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list.Item) {
-	i, ok := listItem.(linkItem)
-	if !ok {
-		return
-	}
-
-	str := fmt.Sprintf("%s (%s)", i.link.Title, i.link.URL)
-	fn := NormalStyle.Render
-	cursor := " "
-
-	if index == m.Index() {
-		fn = SelectedStyle.Render
-		cursor = ">"
-	}
-
-	fmt.Fprintf(w, "%s %s", cursor, fn(str))
-}
-
+// Model is the Bubbletea model for the daily task log of one day in the
+// store's current workspace.
 type Model struct {
-	Store        *storage.Store
-	CurrentDate  time.Time
-	Tasks        []storage.Task
-	Cursor       int
-	Mode         Mode
-	TextInput    textinput.Model
-	LinkList     list.Model
-	LinkInput    textinput.Model
-	LinkIntent   LinkIntent
+	// Store reads and writes logs and links.
+	Store *storage.Store
+	// CurrentDate is the day being shown.
+	CurrentDate time.Time
+	// Tasks are the tasks of CurrentDate.
+	Tasks []storage.Task
+	// Cursor is the index of the selected task.
+	Cursor int
+	// Mode is the current interaction mode.
+	Mode Mode
+	// TextInput reads task, time and workspace input.
+	TextInput textinput.Model
+	// LinkList is the filterable list shown in ModeSearchLinks.
+	LinkList list.Model
+	// LinkInput reads the title and URL of a new link.
+	LinkInput textinput.Model
+	// LinkIntent is what choosing a link in ModeSearchLinks does.
+	LinkIntent LinkIntent
+	// NewLinkTitle holds the title entered in ModeAddLinkTitle until the
+	// URL is entered.
 	NewLinkTitle string
 	// Error is the last storage or input error, shown in the View. It is
 	// cleared on the next keypress.
@@ -83,30 +73,32 @@ type Model struct {
 	// LoadErr is set when the log for CurrentDate could not be read. While
 	// set, the day is read-only so a save cannot overwrite the unreadable file.
 	LoadErr error
-	Width   int
-	Height  int
+	// Width and Height are the terminal size.
+	Width  int
+	Height int
 }
 
+// NewModel returns a Model showing today's log from s's current workspace.
 func NewModel(s *storage.Store) Model {
-	ti := textinput.New()
-	ti.Focus()
-	ti.PlaceholderStyle = PlaceholderStyle
+	textInput := textinput.New()
+	textInput.Focus()
+	textInput.PlaceholderStyle = PlaceholderStyle
 
-	li := textinput.New()
-	li.Focus()
-	li.PlaceholderStyle = PlaceholderStyle
+	linkInput := textinput.New()
+	linkInput.Focus()
+	linkInput.PlaceholderStyle = PlaceholderStyle
 
-	ll := list.New([]list.Item{}, linkDelegate{}, 0, 0)
-	ll.Title = "Search Links"
-	ll.SetShowStatusBar(false)
+	linkList := list.New([]list.Item{}, linkDelegate{}, 0, 0)
+	linkList.Title = "Search Links"
+	linkList.SetShowStatusBar(false)
 	// q must type into the filter, never quit; ctrl+c is handled in Update.
-	ll.DisableQuitKeybindings()
+	linkList.DisableQuitKeybindings()
 
-	ll.KeyMap.CursorUp = key.NewBinding(
+	linkList.KeyMap.CursorUp = key.NewBinding(
 		key.WithKeys("up", "k", "ctrl+p"),
 		key.WithHelp("↑/k/ctrl+p", "up"),
 	)
-	ll.KeyMap.CursorDown = key.NewBinding(
+	linkList.KeyMap.CursorDown = key.NewBinding(
 		key.WithKeys("down", "j", "ctrl+n"),
 		key.WithHelp("↓/j/ctrl+n", "down"),
 	)
@@ -115,14 +107,15 @@ func NewModel(s *storage.Store) Model {
 		Store:       s,
 		CurrentDate: time.Now(),
 		Mode:        ModeNav,
-		TextInput:   ti,
-		LinkInput:   li,
-		LinkList:    ll,
+		TextInput:   textInput,
+		LinkInput:   linkInput,
+		LinkList:    linkList,
 	}
 	m.loadDay()
 	return m
 }
 
+// GetTotalTime returns the minutes logged across all tasks of the day.
 func (m Model) GetTotalTime() int {
 	total := 0
 	for _, t := range m.Tasks {

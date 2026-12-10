@@ -32,6 +32,8 @@ var (
 	MochaCrust     = lipgloss.Color("#11111b")
 )
 
+// Styles used by the View. The Mocha* colors above are the Catppuccin Mocha
+// palette they are built from.
 var (
 	HeaderStyle = lipgloss.NewStyle().
 			Bold(true).

@@ -17,6 +17,23 @@ type Link struct {
 	URL   string `json:"url"`
 }
 
+// NewTask returns an unfinished task, with no time logged, whose description
+// and URL are the link's title and URL.
+func (l Link) NewTask() Task {
+	return Task{Description: l.Title, URL: l.URL}
+}
+
+// AddLink appends link to the current workspace's saved links. If the
+// existing links cannot be read, nothing is written, so an unreadable links
+// file is never overwritten.
+func (s *Store) AddLink(link Link) error {
+	links, err := s.LoadLinks()
+	if err != nil {
+		return err
+	}
+	return s.SaveLinks(append(links, link))
+}
+
 // LoadLinks returns the links saved in the current workspace. A missing links
 // file yields an empty slice and no error.
 func (s *Store) LoadLinks() ([]Link, error) {
