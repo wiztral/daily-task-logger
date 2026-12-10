@@ -22,15 +22,18 @@ var taskRegex = regexp.MustCompile(`^- \[([ xX])\] (.*) \(Time: ([^()]*)\)\s*$`)
 var simpleRegex = regexp.MustCompile(`^- \[([ xX])\] (.*)$`)
 
 // ParseLine parses a markdown task line ("- [ ] ..." or "- [x]/[X] ...").
-// It returns nil for any other line.
+// It returns nil for any other line. A "(Time: ...)" suffix that is not a
+// valid duration is kept as part of the description rather than dropped.
 func ParseLine(line string) *Task {
 	if matches := taskRegex.FindStringSubmatch(line); matches != nil {
-		desc, url := parseDescription(matches[2])
-		return &Task{
-			Done:        matches[1] != " ",
-			Description: desc,
-			URL:         url,
-			TimeMinutes: parseTime(matches[3]),
+		if minutes, err := ParseDuration(matches[3]); err == nil {
+			desc, url := parseDescription(matches[2])
+			return &Task{
+				Done:        matches[1] != " ",
+				Description: desc,
+				URL:         url,
+				TimeMinutes: minutes,
+			}
 		}
 	}
 
@@ -81,26 +84,6 @@ func unescapeText(s string) string {
 		b.WriteByte(s[i])
 	}
 	return b.String()
-}
-
-func parseTime(s string) int {
-	total := 0
-	// Normalize "min" to "m"
-	s = strings.ReplaceAll(s, "min", "m")
-
-	parts := strings.Fields(s)
-	for _, p := range parts {
-		if strings.HasSuffix(p, "h") {
-			var h int
-			fmt.Sscanf(p, "%dh", &h)
-			total += h * 60
-		} else if strings.HasSuffix(p, "m") {
-			var m int
-			fmt.Sscanf(p, "%dm", &m)
-			total += m
-		}
-	}
-	return total
 }
 
 // String renders t as a markdown task line that ParseLine reads back losslessly.

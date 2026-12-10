@@ -147,23 +147,32 @@ func TestWorkspaceSwitchDoesNotCreateEmptyLog(t *testing.T) {
 	}
 }
 
-func TestApplyTimeBuffer(t *testing.T) {
+func TestSetOrAdjustTime(t *testing.T) {
 	tests := []struct {
 		initial  int
 		input    string
 		expected int
+		wantErr  bool
 	}{
-		{0, "30m", 30},
-		{30, "+15m", 45},
-		{45, "-10m", 35},
-		{60, "1h 20m", 80},
-		{0, "+1h", 60},
-		{10, "+1min", 11},
-		{5, "-10m", 0}, // No negative time
-		{0, "1h 3min", 63},
-		{45, "invalid", 45}, // Should not reset to 0
-		{45, "+abc", 45},    // Should not reset to 0
-		{45, "1h xyz", 45},  // Should not reset to 0
+		{0, "30m", 30, false},
+		{30, "+15m", 45, false},
+		{45, "-10m", 35, false},
+		{60, "1h 20m", 80, false},
+		{60, "1h20m", 80, false},
+		{0, "+1h", 60, false},
+		{10, "+1min", 11, false},
+		{10, "+10mins", 20, false},
+		{20, "-10min", 10, false},
+		{5, "-10m", 0, false}, // No negative time
+		{0, "1h 3min", 63, false},
+		{0, "  2H  ", 120, false},
+		{0, "45", 45, false},
+		{45, "invalid", 45, true}, // Should not reset to 0
+		{45, "+abc", 45, true},
+		{45, "1h xyz", 45, true},
+		{45, "+-5m", 45, true},
+		{45, "--5m", 45, true},
+		{45, "+", 45, true},
 	}
 
 	for _, tt := range tests {
@@ -171,10 +180,43 @@ func TestApplyTimeBuffer(t *testing.T) {
 			Tasks:  []storage.Task{{TimeMinutes: tt.initial}},
 			Cursor: 0,
 		}
-		m.applyTimeBuffer(tt.input)
-		if m.Tasks[0].TimeMinutes != tt.expected {
-			t.Errorf("applyTimeBuffer(%d, %q) = %d, want %d", tt.initial, tt.input, m.Tasks[0].TimeMinutes, tt.expected)
+		err := m.setOrAdjustTime(tt.input)
+		if (err != nil) != tt.wantErr {
+			t.Errorf("setOrAdjustTime(%d, %q) error = %v, wantErr %v", tt.initial, tt.input, err, tt.wantErr)
 		}
+		if m.Tasks[0].TimeMinutes != tt.expected {
+			t.Errorf("setOrAdjustTime(%d, %q) = %d, want %d", tt.initial, tt.input, m.Tasks[0].TimeMinutes, tt.expected)
+		}
+	}
+}
+
+func TestInvalidTimeInputShowsError(t *testing.T) {
+	m, _ := newTestModel(t)
+	m = press(t, m, "o")
+	m.TextInput.SetValue("task")
+	m = press(t, m, "enter")
+	if m.Error != nil || len(m.Tasks) != 1 {
+		t.Fatalf("setup failed: err=%v tasks=%v", m.Error, m.Tasks)
+	}
+
+	m = press(t, m, "t")
+	m.TextInput.SetValue("30m")
+	m = press(t, m, "enter")
+	if m.Error != nil || m.Tasks[0].TimeMinutes != 30 {
+		t.Fatalf("valid time not applied: err=%v time=%d", m.Error, m.Tasks[0].TimeMinutes)
+	}
+
+	m = press(t, m, "t")
+	m.TextInput.SetValue("+-5m")
+	m = press(t, m, "enter")
+	if m.Error == nil {
+		t.Fatal("expected an error for invalid time input")
+	}
+	if m.Tasks[0].TimeMinutes != 30 {
+		t.Errorf("invalid input changed time to %d", m.Tasks[0].TimeMinutes)
+	}
+	if !strings.Contains(m.View(), "invalid duration") {
+		t.Errorf("View does not show the time error:\n%s", m.View())
 	}
 }
 

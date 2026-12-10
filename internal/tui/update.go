@@ -2,7 +2,6 @@ package tui
 
 import (
 	"daily-task-logger/internal/storage"
-	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/list"
@@ -297,7 +296,15 @@ func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case ModeEditTask:
 			m.Tasks[m.Cursor].Description = val
 		case ModeEditTime:
-			m.applyTimeBuffer(val)
+			if strings.TrimSpace(val) == "" {
+				m.Mode = ModeNav
+				return m, nil
+			}
+			if err := m.setOrAdjustTime(val); err != nil {
+				m.Error = err
+				m.Mode = ModeNav
+				return m, nil
+			}
 		}
 
 		m.saveDay()
@@ -309,77 +316,38 @@ func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *Model) applyTimeBuffer(input string) {
+// setOrAdjustTime applies user time input to the selected task: "+15m" adds,
+// "-10min" subtracts (clamped at zero), and an unsigned duration such as
+// "1h 20m" replaces the logged time. Invalid input returns an error and
+// leaves the task unchanged.
+func (m *Model) setOrAdjustTime(input string) error {
 	if len(m.Tasks) == 0 {
-		return
+		return nil
 	}
 
 	input = strings.TrimSpace(input)
-	if input == "" {
-		return
+	sign := 0
+	if rest, ok := strings.CutPrefix(input, "+"); ok {
+		sign, input = 1, rest
+	} else if rest, ok := strings.CutPrefix(input, "-"); ok {
+		sign, input = -1, rest
 	}
 
-	prefix := ""
-	if strings.HasPrefix(input, "+") {
-		prefix = "+"
-		input = input[1:]
-	} else if strings.HasPrefix(input, "-") {
-		prefix = "-"
-		input = input[1:]
+	duration, err := storage.ParseDuration(input)
+	if err != nil {
+		return err
 	}
 
-	duration, ok := parseDuration(input)
-	if !ok {
-		return // Ignore invalid input to prevent reset
-	}
-
-	switch prefix {
-	case "+":
-		m.Tasks[m.Cursor].TimeMinutes += duration
-	case "-":
-		m.Tasks[m.Cursor].TimeMinutes -= duration
-		if m.Tasks[m.Cursor].TimeMinutes < 0 {
-			m.Tasks[m.Cursor].TimeMinutes = 0
-		}
+	task := &m.Tasks[m.Cursor]
+	switch sign {
+	case 1:
+		task.TimeMinutes += duration
+	case -1:
+		task.TimeMinutes = max(task.TimeMinutes-duration, 0)
 	default:
-		m.Tasks[m.Cursor].TimeMinutes = duration
+		task.TimeMinutes = duration
 	}
-}
-
-func parseDuration(s string) (int, bool) {
-	total := 0
-	// Normalize input: "1h 3min" -> "1h 3m"
-	s = strings.ReplaceAll(s, "min", "m")
-
-	// Split into parts like ["1h", "3m"]
-	parts := strings.Fields(s)
-	if len(parts) == 0 {
-		return 0, false
-	}
-
-	for _, p := range parts {
-		if strings.HasSuffix(p, "h") {
-			val, err := strconv.Atoi(strings.TrimSuffix(p, "h"))
-			if err != nil {
-				return 0, false
-			}
-			total += val * 60
-		} else if strings.HasSuffix(p, "m") {
-			val, err := strconv.Atoi(strings.TrimSuffix(p, "m"))
-			if err != nil {
-				return 0, false
-			}
-			total += val
-		} else {
-			// Try as raw minutes
-			val, err := strconv.Atoi(p)
-			if err != nil {
-				return 0, false
-			}
-			total += val
-		}
-	}
-	return total, true
+	return nil
 }
 
 // loadLinksIntoList fills LinkList from the current workspace's links. On

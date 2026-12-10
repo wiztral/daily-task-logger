@@ -16,6 +16,10 @@ func TestParseLine(t *testing.T) {
 		{"- [ ] Task with time (Time: 45m)", "Task with time", false, 45},
 		{"- [x] Complex time (Time: 1h 20m)", "Complex time", true, 80},
 		{"- [ ] Min suffix (Time: 10min)", "Min suffix", false, 10},
+		{"- [ ] Compact (Time: 1h20m)", "Compact", false, 80},
+		{"- [ ] Mins suffix (Time: 10mins)", "Mins suffix", false, 10},
+		// An unparseable time is kept in the description, not dropped.
+		{"- [ ] Bad time (Time: soon)", "Bad time (Time: soon)", false, 0},
 	}
 
 	for _, tt := range tests {
@@ -73,6 +77,7 @@ func TestTaskStringRoundTrip(t *testing.T) {
 		{Description: "", URL: "u"},
 		{Description: "trailing paren (Time: 1h)"},
 		{Description: "  spaced  "},
+		{Description: "bad suffix (Time: soon)", TimeMinutes: 15},
 	}
 	for _, want := range tasks {
 		line := want.String()
