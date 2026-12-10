@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+// Task is one entry of a daily log: a markdown checkbox line with an optional
+// link URL and the time spent on it.
 type Task struct {
 	Done        bool
 	Description string
@@ -101,6 +103,7 @@ func parseTime(s string) int {
 	return total
 }
 
+// String renders t as a markdown task line that ParseLine reads back losslessly.
 func (t Task) String() string {
 	doneStr := " "
 	if t.Done {
@@ -113,6 +116,7 @@ func (t Task) String() string {
 	return fmt.Sprintf("- [%s] %s (Time: %s)", doneStr, desc, FormatMinutes(t.TimeMinutes))
 }
 
+// FormatMinutes renders a duration in minutes as "0m", "45m", "1h" or "1h 20m".
 func FormatMinutes(m int) string {
 	if m == 0 {
 		return "0m"

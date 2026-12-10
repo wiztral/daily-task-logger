@@ -24,9 +24,18 @@ const (
 // legacyLogRegex matches daily-log files written before workspaces existed.
 var legacyLogRegex = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}\.md$`)
 
+// Store reads and writes daily logs and links under BaseDir, scoped to the
+// current workspace (a subdirectory of BaseDir). It is the single source of
+// truth for which workspace is active.
 type Store struct {
-	BaseDir          string
-	CurrentWorkspace string
+	// BaseDir is the root directory holding one subdirectory per workspace.
+	BaseDir   string
+	workspace string
+}
+
+// Workspace returns the name of the current workspace.
+func (s *Store) Workspace() string {
+	return s.workspace
 }
 
 // NewStore opens the store rooted at $HOME/.daily_task_logger.
@@ -45,14 +54,14 @@ func NewStoreAt(baseDir string) (*Store, error) {
 	}
 
 	s := &Store{
-		BaseDir:          baseDir,
-		CurrentWorkspace: defaultWorkspace,
+		BaseDir:   baseDir,
+		workspace: defaultWorkspace,
 	}
 
 	if last, err := os.ReadFile(filepath.Join(baseDir, lastWorkspaceFile)); err == nil {
 		name := strings.TrimSpace(string(last))
 		if ValidateWorkspaceName(name) == nil {
-			s.CurrentWorkspace = name
+			s.workspace = name
 		}
 	}
 
@@ -119,7 +128,7 @@ func ValidateWorkspaceName(name string) error {
 // WorkspaceDir returns the directory of the current workspace. It does not
 // touch the filesystem.
 func (s *Store) WorkspaceDir() string {
-	return filepath.Join(s.BaseDir, s.CurrentWorkspace)
+	return filepath.Join(s.BaseDir, s.workspace)
 }
 
 // FilePath returns the daily-log path for date in the current workspace. It
@@ -128,6 +137,9 @@ func (s *Store) FilePath(date time.Time) string {
 	return filepath.Join(s.WorkspaceDir(), date.Format("2006-01-02")+".md")
 }
 
+// ListWorkspaces returns the names of all valid workspace directories under
+// BaseDir, or just the default workspace if there are none or BaseDir cannot
+// be read.
 func (s *Store) ListWorkspaces() []string {
 	var workspaces []string
 	files, err := os.ReadDir(s.BaseDir)
@@ -157,7 +169,7 @@ func (s *Store) SetWorkspace(name string) error {
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return fmt.Errorf("create workspace %q: %w", name, err)
 	}
-	s.CurrentWorkspace = name
+	s.workspace = name
 	if err := writeFileAtomic(filepath.Join(s.BaseDir, lastWorkspaceFile), []byte(name)); err != nil {
 		return fmt.Errorf("remember workspace %q: %w", name, err)
 	}
@@ -208,7 +220,9 @@ func readLog(path string) ([]Task, []extraLine, error) {
 	return tasks, extras, nil
 }
 
-func (s *Store) LoadTasks(date time.Time) ([]Task, error) {
+// LoadDay returns the tasks in the daily log for date in the current
+// workspace. A missing log yields an empty slice and no error.
+func (s *Store) LoadDay(date time.Time) ([]Task, error) {
 	tasks, _, err := readLog(s.FilePath(date))
 	if err != nil {
 		return nil, fmt.Errorf("load tasks: %w", err)
@@ -216,10 +230,10 @@ func (s *Store) LoadTasks(date time.Time) ([]Task, error) {
 	return tasks, nil
 }
 
-// SaveTasks atomically writes tasks to the daily log for date. Non-task lines
+// SaveDay atomically writes tasks to the daily log for date. Non-task lines
 // already present in the file are preserved, anchored to the number of tasks
 // that preceded them.
-func (s *Store) SaveTasks(date time.Time, tasks []Task) error {
+func (s *Store) SaveDay(date time.Time, tasks []Task) error {
 	path := s.FilePath(date)
 	_, extras, err := readLog(path)
 	if err != nil {

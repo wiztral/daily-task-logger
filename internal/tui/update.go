@@ -44,7 +44,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 							Done:        false,
 						})
 					}
-					m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+					m.saveDay()
 				}
 				m.Mode = ModeNav
 				m.LinkList.ResetFilter()
@@ -86,7 +86,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.Cursor < len(m.Tasks)-1 {
 			m.Tasks[m.Cursor], m.Tasks[m.Cursor+1] = m.Tasks[m.Cursor+1], m.Tasks[m.Cursor]
 			m.Cursor++
-			m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+			m.saveDay()
 		}
 
 	case "k", "up":
@@ -98,17 +98,17 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.Cursor > 0 {
 			m.Tasks[m.Cursor], m.Tasks[m.Cursor-1] = m.Tasks[m.Cursor-1], m.Tasks[m.Cursor]
 			m.Cursor--
-			m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+			m.saveDay()
 		}
 
 	case "h", "left":
 		m.CurrentDate = m.CurrentDate.AddDate(0, 0, -1)
-		m.Tasks, _ = m.Store.LoadTasks(m.CurrentDate)
+		m.loadDay()
 		m.Cursor = 0
 
 	case "l", "right":
 		m.CurrentDate = m.CurrentDate.AddDate(0, 0, 1)
-		m.Tasks, _ = m.Store.LoadTasks(m.CurrentDate)
+		m.loadDay()
 		m.Cursor = 0
 
 	case "o":
@@ -135,7 +135,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		if len(m.Tasks) > 0 {
 			m.Tasks[m.Cursor].Done = !m.Tasks[m.Cursor].Done
-			m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+			m.saveDay()
 		}
 
 	case "d":
@@ -144,7 +144,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if m.Cursor >= len(m.Tasks) && m.Cursor > 0 {
 				m.Cursor--
 			}
-			m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+			m.saveDay()
 		}
 
 	case "g":
@@ -158,20 +158,20 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "y":
 		if len(m.Tasks) > 0 {
 			tomorrow := m.CurrentDate.AddDate(0, 0, 1)
-			tomorrowTasks, _ := m.Store.LoadTasks(tomorrow)
+			tomorrowTasks, _ := m.Store.LoadDay(tomorrow)
 
 			taskToCopy := m.Tasks[m.Cursor]
 			taskToCopy.Done = false
 			taskToCopy.TimeMinutes = 0
 
 			tomorrowTasks = append(tomorrowTasks, taskToCopy)
-			m.Store.SaveTasks(tomorrow, tomorrowTasks)
+			m.Store.SaveDay(tomorrow, tomorrowTasks)
 		}
 
 	case "w":
 		m.Mode = ModeWorkspace
 		m.TextInput.Placeholder = ""
-		m.TextInput.SetValue(m.Workspace)
+		m.TextInput.SetValue(m.Store.Workspace())
 		return m, textinput.Blink
 
 	case "a":
@@ -205,7 +205,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "[":
 		workspaces := m.Store.ListWorkspaces()
 		for i, w := range workspaces {
-			if w == m.Workspace {
+			if w == m.Store.Workspace() {
 				newIdx := (i - 1 + len(workspaces)) % len(workspaces)
 				m.switchWorkspace(workspaces[newIdx])
 				break
@@ -215,7 +215,7 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "]":
 		workspaces := m.Store.ListWorkspaces()
 		for i, w := range workspaces {
-			if w == m.Workspace {
+			if w == m.Store.Workspace() {
 				newIdx := (i + 1) % len(workspaces)
 				m.switchWorkspace(workspaces[newIdx])
 				break
@@ -232,8 +232,7 @@ func (m *Model) switchWorkspace(name string) {
 	if err := m.Store.SetWorkspace(name); err != nil {
 		return
 	}
-	m.Workspace = name
-	m.Tasks, _ = m.Store.LoadTasks(m.CurrentDate)
+	m.loadDay()
 	m.Cursor = 0
 }
 
@@ -267,7 +266,7 @@ func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.switchWorkspace(val)
 		}
 
-		m.Store.SaveTasks(m.CurrentDate, m.Tasks)
+		m.saveDay()
 		m.Mode = ModeNav
 		return m, nil
 	}
@@ -350,7 +349,7 @@ func parseDuration(s string) (int, bool) {
 }
 
 func (m *Model) loadLinksIntoList() {
-	links, _ := storage.LoadLinks(m.Store.WorkspaceDir())
+	links, _ := m.Store.LoadLinks()
 	items := make([]list.Item, len(links))
 	for i, l := range links {
 		items[i] = linkItem{link: l}
@@ -380,12 +379,12 @@ func (m Model) handleAddLinkInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.LinkInput.SetValue("")
 			return m, textinput.Blink
 		} else if m.Mode == ModeAddLinkURL {
-			links, _ := storage.LoadLinks(m.Store.WorkspaceDir())
+			links, _ := m.Store.LoadLinks()
 			links = append(links, storage.Link{
 				Title: m.NewLinkTitle,
 				URL:   val,
 			})
-			storage.SaveLinks(m.Store.WorkspaceDir(), links)
+			m.Store.SaveLinks(links)
 			m.Mode = ModeNav
 			return m, nil
 		}

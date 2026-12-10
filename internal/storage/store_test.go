@@ -27,12 +27,12 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 		{Done: true, Description: "two (Time: 3m)", URL: "https://x.y/(z)", TimeMinutes: 61},
 		{Description: "[not](a link)"},
 	}
-	if err := s.SaveTasks(testDate, want); err != nil {
-		t.Fatalf("SaveTasks: %v", err)
+	if err := s.SaveDay(testDate, want); err != nil {
+		t.Fatalf("SaveDay: %v", err)
 	}
-	got, err := s.LoadTasks(testDate)
+	got, err := s.LoadDay(testDate)
 	if err != nil {
-		t.Fatalf("LoadTasks: %v", err)
+		t.Fatalf("LoadDay: %v", err)
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("round trip:\n got %+v\nwant %+v", got, want)
@@ -41,9 +41,9 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 
 func TestLoadMissingFile(t *testing.T) {
 	s := newTestStore(t)
-	got, err := s.LoadTasks(testDate)
+	got, err := s.LoadDay(testDate)
 	if err != nil || len(got) != 0 {
-		t.Fatalf("LoadTasks on missing file = %v, %v", got, err)
+		t.Fatalf("LoadDay on missing file = %v, %v", got, err)
 	}
 	if _, err := os.Stat(s.WorkspaceDir()); !os.IsNotExist(err) {
 		t.Fatalf("read path created workspace dir (err=%v)", err)
@@ -53,11 +53,11 @@ func TestLoadMissingFile(t *testing.T) {
 func TestAtomicWriteLeavesNoTempFiles(t *testing.T) {
 	s := newTestStore(t)
 	for i := 0; i < 3; i++ {
-		if err := s.SaveTasks(testDate, []Task{{Description: "t"}}); err != nil {
-			t.Fatalf("SaveTasks: %v", err)
+		if err := s.SaveDay(testDate, []Task{{Description: "t"}}); err != nil {
+			t.Fatalf("SaveDay: %v", err)
 		}
 	}
-	if err := SaveLinks(s.WorkspaceDir(), []Link{{Title: "a", URL: "b"}}); err != nil {
+	if err := s.SaveLinks([]Link{{Title: "a", URL: "b"}}); err != nil {
 		t.Fatalf("SaveLinks: %v", err)
 	}
 	entries, err := os.ReadDir(s.WorkspaceDir())
@@ -72,7 +72,7 @@ func TestAtomicWriteLeavesNoTempFiles(t *testing.T) {
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("workspace contents = %v, want %v", names, want)
 	}
-	links, err := LoadLinks(s.WorkspaceDir())
+	links, err := s.LoadLinks()
 	if err != nil || len(links) != 1 || links[0].URL != "b" {
 		t.Fatalf("LoadLinks = %v, %v", links, err)
 	}
@@ -85,8 +85,8 @@ func TestWorkspaceNameValidation(t *testing.T) {
 		if err := s.SetWorkspace(name); err == nil {
 			t.Errorf("SetWorkspace(%q) succeeded, want error", name)
 		}
-		if s.CurrentWorkspace != "default" {
-			t.Fatalf("SetWorkspace(%q) changed workspace to %q", name, s.CurrentWorkspace)
+		if s.Workspace() != "default" {
+			t.Fatalf("SetWorkspace(%q) changed workspace to %q", name, s.Workspace())
 		}
 	}
 	for _, name := range []string{"work", "my project", "a.b", "proj-2"} {
@@ -108,8 +108,8 @@ func TestLastWorkspaceValidatedOnStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.CurrentWorkspace != "default" {
-		t.Fatalf("CurrentWorkspace = %q, want default", s.CurrentWorkspace)
+	if s.Workspace() != "default" {
+		t.Fatalf("Workspace() = %q, want default", s.Workspace())
 	}
 
 	if err := s.SetWorkspace("work"); err != nil {
@@ -119,8 +119,8 @@ func TestLastWorkspaceValidatedOnStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s2.CurrentWorkspace != "work" {
-		t.Fatalf("remembered workspace = %q, want work", s2.CurrentWorkspace)
+	if s2.Workspace() != "work" {
+		t.Fatalf("remembered workspace = %q, want work", s2.Workspace())
 	}
 }
 
@@ -144,7 +144,7 @@ func TestPreservesNonTaskLinesAndUppercaseX(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tasks, err := s.LoadTasks(testDate)
+	tasks, err := s.LoadDay(testDate)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestPreservesNonTaskLinesAndUppercaseX(t *testing.T) {
 
 	tasks[1].Done = true
 	tasks = append(tasks, Task{Description: "third"})
-	if err := s.SaveTasks(testDate, tasks); err != nil {
+	if err := s.SaveDay(testDate, tasks); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(path)
@@ -177,7 +177,7 @@ func TestPreservesNonTaskLinesAndUppercaseX(t *testing.T) {
 	}
 
 	// Deleting every task must not drop the notes.
-	if err := s.SaveTasks(testDate, nil); err != nil {
+	if err := s.SaveDay(testDate, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ = os.ReadFile(path)

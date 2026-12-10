@@ -72,7 +72,6 @@ type Model struct {
 	LinkInput    textinput.Model
 	LinkIntent   int
 	NewLinkTitle string
-	Workspace    string
 	Error        error
 	Width        int
 	Height       int
@@ -101,7 +100,7 @@ func NewModel(s *storage.Store) Model {
 	)
 
 	now := time.Now()
-	tasks, _ := s.LoadTasks(now)
+	tasks, _ := s.LoadDay(now)
 
 	return Model{
 		Store:       s,
@@ -111,7 +110,6 @@ func NewModel(s *storage.Store) Model {
 		TextInput:   ti,
 		LinkInput:   li,
 		LinkList:    ll,
-		Workspace:   s.CurrentWorkspace,
 	}
 }
 
@@ -121,4 +119,14 @@ func (m Model) GetTotalTime() int {
 		total += t.TimeMinutes
 	}
 	return total
+}
+
+// loadDay replaces Tasks with the log for CurrentDate in the current workspace.
+func (m *Model) loadDay() {
+	m.Tasks, _ = m.Store.LoadDay(m.CurrentDate)
+}
+
+// saveDay writes Tasks to the log for CurrentDate in the current workspace.
+func (m *Model) saveDay() {
+	_ = m.Store.SaveDay(m.CurrentDate, m.Tasks)
 }

@@ -15,7 +15,7 @@ func (m Model) View() string {
 
 	// Header
 	header := HeaderStyle.Render(fmt.Sprintf("%s | %s | Total Time: %s",
-		strings.ToUpper(m.Workspace),
+		strings.ToUpper(m.Store.Workspace()),
 		m.CurrentDate.Format("Monday, Jan 2, 2006"),
 		storage.FormatMinutes(m.GetTotalTime())))
 	s.WriteString(header + "\n")
