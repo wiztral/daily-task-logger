@@ -2,7 +2,6 @@ package tui
 
 import (
 	"daily-task-logger/internal/storage"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -217,8 +216,9 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "v":
 		if len(m.Tasks) > 0 && m.Tasks[m.Cursor].URL != "" {
-			url := m.Tasks[m.Cursor].URL
-			exec.Command("cmd", "/c", "start", "", url).Start()
+			if err := openURL(m.Tasks[m.Cursor].URL); err != nil {
+				m.Error = err
+			}
 		}
 
 	case "[":

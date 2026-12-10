@@ -33,7 +33,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 | `a` | Add a new external link to workspace store |
 | `s` | Fuzzy search links and attach to selected task |
 | `S` | Fuzzy search links and create new task from link |
-| `v` | Open attached link of selected task in browser |
+| `v` | Open attached link (http/https/mailto) of selected task in the default browser (Windows, macOS, Linux) |
 | `g` | Jump to top of list |
 | `G` | Jump to bottom of list |
 | `q` | Quit application |
@@ -43,7 +43,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 ## 🛠️ Build & Installation
 
 ### Prerequisites
-- **Go** (1.18 or higher)
+- **Go** (1.25 or higher)
 - **Make** (optional, recommended)
 
 ### Build
@@ -51,7 +51,7 @@ Using the provided Makefile:
 ```bash
 make build
 ```
-This will compile the binary to `dist/task-logger.exe`.
+This will compile the binary to `dist/task-logger` (`dist/task-logger.exe` on Windows).
 
 ### Development
 Run the app directly with Go:

@@ -1,4 +1,4 @@
-BINARY_NAME=task-logger.exe
+BINARY_NAME=task-logger$(shell go env GOEXE)
 DIST_DIR=dist
 
 .PHONY: all build clean test run
