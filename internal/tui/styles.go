@@ -75,4 +75,8 @@ var (
 
 	PlaceholderStyle = lipgloss.NewStyle().
 				Foreground(MochaOverlay0)
+
+	ErrorStyle = lipgloss.NewStyle().
+			Foreground(MochaRed).
+			Bold(true)
 )

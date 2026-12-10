@@ -23,6 +23,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Width = msg.Width
 		m.Height = msg.Height
 		m.LinkList.SetSize(msg.Width, msg.Height)
+	case tea.KeyMsg:
+		// A keypress starts a new action; drop the previous action's error.
+		m.Error = nil
 	}
 
 	if m.Mode == ModeSearchLinks {
@@ -34,7 +37,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.LinkList.CursorDown()
 				return m, nil
 			} else if keyMsg.String() == "enter" {
-				if i, ok := m.LinkList.SelectedItem().(linkItem); ok {
+				if i, ok := m.LinkList.SelectedItem().(linkItem); ok && m.canEdit() {
 					if m.LinkIntent == IntentAttach {
 						m.Tasks[m.Cursor].URL = i.link.URL
 					} else {
@@ -112,6 +115,9 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.Cursor = 0
 
 	case "o":
+		if !m.canEdit() {
+			return m, nil
+		}
 		m.Mode = ModeAddTask
 		m.TextInput.Placeholder = ""
 		m.TextInput.SetValue("")
@@ -158,14 +164,21 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "y":
 		if len(m.Tasks) > 0 {
 			tomorrow := m.CurrentDate.AddDate(0, 0, 1)
-			tomorrowTasks, _ := m.Store.LoadDay(tomorrow)
+			tomorrowTasks, err := m.Store.LoadDay(tomorrow)
+			if err != nil {
+				// Never overwrite a log we could not read.
+				m.Error = err
+				return m, nil
+			}
 
 			taskToCopy := m.Tasks[m.Cursor]
 			taskToCopy.Done = false
 			taskToCopy.TimeMinutes = 0
 
 			tomorrowTasks = append(tomorrowTasks, taskToCopy)
-			m.Store.SaveDay(tomorrow, tomorrowTasks)
+			if err := m.Store.SaveDay(tomorrow, tomorrowTasks); err != nil {
+				m.Error = err
+			}
 		}
 
 	case "w":
@@ -184,7 +197,10 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if len(m.Tasks) > 0 {
 			m.Mode = ModeSearchLinks
 			m.LinkIntent = IntentAttach
-			m.loadLinksIntoList()
+			if !m.loadLinksIntoList() {
+				m.Mode = ModeNav
+				return m, nil
+			}
 			m.LinkList.ResetFilter()
 			return m, nil
 		}
@@ -192,7 +208,10 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "S":
 		m.Mode = ModeSearchLinks
 		m.LinkIntent = IntentCreate
-		m.loadLinksIntoList()
+		if !m.canEdit() || !m.loadLinksIntoList() {
+			m.Mode = ModeNav
+			return m, nil
+		}
 		m.LinkList.ResetFilter()
 		return m, nil
 
@@ -225,15 +244,20 @@ func (m Model) handleNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// switchWorkspace makes name the current workspace and loads the current
+// day from it. It never writes a daily log. Errors (including an invalid
+// name) are shown via Error.
 func (m *Model) switchWorkspace(name string) {
-	if name == "" {
-		return
+	prev := m.Store.Workspace()
+	err := m.Store.SetWorkspace(name)
+	if m.Store.Workspace() != prev {
+		// The switch happened (possibly with a non-fatal error remembering it).
+		m.loadDay()
+		m.Cursor = 0
 	}
-	if err := m.Store.SetWorkspace(name); err != nil {
-		return
+	if err != nil {
+		m.Error = err
 	}
-	m.loadDay()
-	m.Cursor = 0
 }
 
 func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -251,6 +275,18 @@ func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 
+		if m.Mode == ModeWorkspace {
+			// Switching workspace only loads; saving here would leave an
+			// empty log behind in the new workspace.
+			m.switchWorkspace(val)
+			m.Mode = ModeNav
+			return m, nil
+		}
+		if !m.canEdit() {
+			m.Mode = ModeNav
+			return m, nil
+		}
+
 		switch m.Mode {
 		case ModeAddTask:
 			m.Tasks = append(m.Tasks, storage.Task{
@@ -262,8 +298,6 @@ func (m Model) handleInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.Tasks[m.Cursor].Description = val
 		case ModeEditTime:
 			m.applyTimeBuffer(val)
-		case ModeWorkspace:
-			m.switchWorkspace(val)
 		}
 
 		m.saveDay()
@@ -348,13 +382,20 @@ func parseDuration(s string) (int, bool) {
 	return total, true
 }
 
-func (m *Model) loadLinksIntoList() {
-	links, _ := m.Store.LoadLinks()
+// loadLinksIntoList fills LinkList from the current workspace's links. On
+// failure it sets Error and returns false.
+func (m *Model) loadLinksIntoList() bool {
+	links, err := m.Store.LoadLinks()
+	if err != nil {
+		m.Error = err
+		return false
+	}
 	items := make([]list.Item, len(links))
 	for i, l := range links {
 		items[i] = linkItem{link: l}
 	}
 	m.LinkList.SetItems(items)
+	return true
 }
 
 func (m Model) handleAddLinkInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -379,13 +420,20 @@ func (m Model) handleAddLinkInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.LinkInput.SetValue("")
 			return m, textinput.Blink
 		} else if m.Mode == ModeAddLinkURL {
-			links, _ := m.Store.LoadLinks()
+			m.Mode = ModeNav
+			links, err := m.Store.LoadLinks()
+			if err != nil {
+				// Never overwrite a links file we could not read.
+				m.Error = err
+				return m, nil
+			}
 			links = append(links, storage.Link{
 				Title: m.NewLinkTitle,
 				URL:   val,
 			})
-			m.Store.SaveLinks(links)
-			m.Mode = ModeNav
+			if err := m.Store.SaveLinks(links); err != nil {
+				m.Error = err
+			}
 			return m, nil
 		}
 	}

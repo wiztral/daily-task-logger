@@ -72,9 +72,14 @@ type Model struct {
 	LinkInput    textinput.Model
 	LinkIntent   int
 	NewLinkTitle string
-	Error        error
-	Width        int
-	Height       int
+	// Error is the last storage or input error, shown in the View. It is
+	// cleared on the next keypress.
+	Error error
+	// LoadErr is set when the log for CurrentDate could not be read. While
+	// set, the day is read-only so a save cannot overwrite the unreadable file.
+	LoadErr error
+	Width   int
+	Height  int
 }
 
 func NewModel(s *storage.Store) Model {
@@ -99,18 +104,16 @@ func NewModel(s *storage.Store) Model {
 		key.WithHelp("↓/j/ctrl+n", "down"),
 	)
 
-	now := time.Now()
-	tasks, _ := s.LoadDay(now)
-
-	return Model{
+	m := Model{
 		Store:       s,
-		CurrentDate: now,
-		Tasks:       tasks,
+		CurrentDate: time.Now(),
 		Mode:        ModeNav,
 		TextInput:   ti,
 		LinkInput:   li,
 		LinkList:    ll,
 	}
+	m.loadDay()
+	return m
 }
 
 func (m Model) GetTotalTime() int {
@@ -121,12 +124,39 @@ func (m Model) GetTotalTime() int {
 	return total
 }
 
-// loadDay replaces Tasks with the log for CurrentDate in the current workspace.
+// loadDay replaces Tasks with the log for CurrentDate in the current
+// workspace. If the log cannot be read, Tasks is emptied, the day is marked
+// read-only (LoadErr) and the error is shown.
 func (m *Model) loadDay() {
-	m.Tasks, _ = m.Store.LoadDay(m.CurrentDate)
+	tasks, err := m.Store.LoadDay(m.CurrentDate)
+	if err != nil {
+		m.Tasks = []storage.Task{}
+		m.LoadErr = err
+		m.Error = err
+		return
+	}
+	m.Tasks = tasks
+	m.LoadErr = nil
+}
+
+// canEdit reports whether the current day may be modified. It sets Error
+// when the day is read-only because its log could not be read.
+func (m *Model) canEdit() bool {
+	if m.LoadErr != nil {
+		m.Error = fmt.Errorf("day is read-only because its log could not be read: %w", m.LoadErr)
+		return false
+	}
+	return true
 }
 
 // saveDay writes Tasks to the log for CurrentDate in the current workspace.
+// It refuses to write when the day failed to load, so an unreadable log is
+// never overwritten with an empty or partial task list.
 func (m *Model) saveDay() {
-	_ = m.Store.SaveDay(m.CurrentDate, m.Tasks)
+	if !m.canEdit() {
+		return
+	}
+	if err := m.Store.SaveDay(m.CurrentDate, m.Tasks); err != nil {
+		m.Error = err
+	}
 }

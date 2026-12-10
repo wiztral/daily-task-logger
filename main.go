@@ -12,7 +12,7 @@ import (
 func main() {
 	store, err := storage.NewStore()
 	if err != nil {
-		fmt.Printf("Error initializing store: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error initializing store: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -20,7 +20,7 @@ func main() {
 	p := tea.NewProgram(m, tea.WithAltScreen())
 
 	if _, err := p.Run(); err != nil {
-		fmt.Printf("Error running program: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error running program: %v\n", err)
 		os.Exit(1)
 	}
 }

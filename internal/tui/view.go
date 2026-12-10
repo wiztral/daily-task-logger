@@ -8,6 +8,9 @@ import (
 
 func (m Model) View() string {
 	if m.Mode == ModeSearchLinks {
+		if e := m.errorLine(); e != "" {
+			return m.LinkList.View() + "\n" + e
+		}
 		return m.LinkList.View()
 	}
 
@@ -60,10 +63,27 @@ func (m Model) View() string {
 		}
 	}
 
+	// Errors
+	if e := m.errorLine(); e != "" {
+		s.WriteString("\n" + e + "\n")
+	}
+
 	// Footer (Mode Status)
 	s.WriteString(FooterStyle.Render(m.getFooter()))
 
 	return s.String()
+}
+
+// errorLine renders the current error, falling back to the persistent
+// read-only notice while the current day's log is unreadable.
+func (m Model) errorLine() string {
+	switch {
+	case m.Error != nil:
+		return ErrorStyle.Render("Error: " + m.Error.Error())
+	case m.LoadErr != nil:
+		return ErrorStyle.Render("Read-only: " + m.LoadErr.Error())
+	}
+	return ""
 }
 
 func (m Model) getHelpText() string {
