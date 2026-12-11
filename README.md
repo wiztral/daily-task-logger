@@ -8,7 +8,7 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 - **Sealed Daily Logs**: Each day's tasks are stored in a dedicated Markdown file within the workspace folder.
 - **Minimalist TUI**: Interactive interface built with `Bubbletea` and styled with `Lipgloss`.
 - **Vim-like Ergonomics**: Navigation and actions designed for Vim users.
-- **Flexible Time Tracking**: Log time per task with support for absolute (`1h 20m`), additive (`+15m`), or subtractive (`-10min`) inputs.
+- **Flexible Time Tracking**: Log time per task with support for absolute (`1h 20m`), additive (`+15m`), or subtractive (`-10min`) inputs. A bare number means minutes (`45`); accepted units are `h`/`hr`/`hrs`/`hour`/`hours` and `m`/`min`/`mins`/`minute`/`minutes`.
 - **Task Rollover**: Copy the selected unfinished task to the next day (`y`).
 - **External Task Links**: Manage, fuzzy-search, and attach external links (like Notion docs or Jira tickets) directly to your tasks, complete with browser integration.
 
@@ -36,9 +36,10 @@ A minimalist, Go-based Terminal User Interface (TUI) for daily task logging and 
 | `v` | Open attached link (http/https/mailto) of selected task in the default browser (Windows, macOS, Linux) |
 | `g` | Jump to top of list |
 | `G` | Jump to bottom of list |
-| `q` | Quit application |
+| `q` | Quit application (not while searching links, where it is typed into the filter) |
+| `Ctrl+C` | Quit application from anywhere |
 
-*(When fuzzy-searching links, typing filters immediately; use `Ctrl+P` and `Ctrl+N` to navigate up and down without leaving the filter input, `Enter` to select and `Esc` to cancel).*
+*(When fuzzy-searching links, typing filters immediately; use `↑`/`↓` or `Ctrl+P`/`Ctrl+N` to move the selection without leaving the filter input, `Enter` to select and `Esc` to cancel. Links added with `a` must be `http`, `https` or `mailto`; a URL without a scheme such as `example.com` is saved as `https://example.com`).*
 
 ## 🛠️ Build & Installation
 
@@ -67,3 +68,7 @@ All data is stored in the user's home directory under workspace subdirectories:
 Daily logs are named by date (e.g., `2024-01-19.md`) and follow standard Markdown task list syntax. Links attached to tasks are saved natively in the Markdown (e.g. `- [ ] [Task Title](URL)`). 
 
 External links for the workspace are saved in a standard `links.json` file inside the workspace directory. Existing unorganized tasks are automatically migrated to a `default` workspace on first run.
+
+The last-used workspace is remembered in `.last_workspace` in the data directory and reopened on the next start. Workspace names must be a single folder name that works on every OS: no path separators, no leading or trailing `.` or whitespace, and no reserved Windows device names (`CON`, `NUL`, `COM1`, ...).
+
+If a day's log file exists but cannot be read, that day opens read-only so the file is never overwritten.
