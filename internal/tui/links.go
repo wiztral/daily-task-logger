@@ -79,9 +79,13 @@ func (m Model) updateLinkSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) useLink(link storage.Link) {
 	switch m.LinkIntent {
 	case IntentAttach:
-		m.Tasks[m.Cursor].URL = link.URL
+		task := m.day.selected()
+		if task == nil {
+			return
+		}
+		task.URL = link.URL
 	default:
-		m.Tasks = append(m.Tasks, link.NewTask())
+		m.day.tasks = append(m.day.tasks, link.NewTask())
 	}
 	m.saveDay()
 }

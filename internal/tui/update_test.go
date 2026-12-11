@@ -56,11 +56,11 @@ func TestLoadErrorShownAndDayNotOverwritten(t *testing.T) {
 	}
 
 	m := NewModel(s)
-	if !sameDay(m.CurrentDate, m0Date) {
+	if !sameDay(m.day.date, m0Date) {
 		t.Skip("date changed during test")
 	}
-	if m.Error == nil || m.LoadErr == nil {
-		t.Fatalf("expected load error, got Error=%v LoadErr=%v", m.Error, m.LoadErr)
+	if m.Error == nil || m.day.loadErr == nil {
+		t.Fatalf("expected load error, got Error=%v LoadErr=%v", m.Error, m.day.loadErr)
 	}
 	if !strings.Contains(m.View(), "Error:") {
 		t.Errorf("View does not show the load error:\n%s", m.View())
@@ -178,15 +178,14 @@ func TestSetOrAdjustTime(t *testing.T) {
 
 	for _, tt := range tests {
 		m := Model{
-			Tasks:  []storage.Task{{TimeMinutes: tt.initial}},
-			Cursor: 0,
+			day: day{tasks: []storage.Task{{TimeMinutes: tt.initial}}},
 		}
 		err := m.setOrAdjustTime(tt.input)
 		if (err != nil) != tt.wantErr {
 			t.Errorf("setOrAdjustTime(%d, %q) error = %v, wantErr %v", tt.initial, tt.input, err, tt.wantErr)
 		}
-		if m.Tasks[0].TimeMinutes != tt.expected {
-			t.Errorf("setOrAdjustTime(%d, %q) = %d, want %d", tt.initial, tt.input, m.Tasks[0].TimeMinutes, tt.expected)
+		if m.day.tasks[0].TimeMinutes != tt.expected {
+			t.Errorf("setOrAdjustTime(%d, %q) = %d, want %d", tt.initial, tt.input, m.day.tasks[0].TimeMinutes, tt.expected)
 		}
 	}
 }
@@ -196,15 +195,15 @@ func TestInvalidTimeInputShowsError(t *testing.T) {
 	m = press(t, m, "o")
 	m.TextInput.SetValue("task")
 	m = press(t, m, "enter")
-	if m.Error != nil || len(m.Tasks) != 1 {
-		t.Fatalf("setup failed: err=%v tasks=%v", m.Error, m.Tasks)
+	if m.Error != nil || len(m.day.tasks) != 1 {
+		t.Fatalf("setup failed: err=%v tasks=%v", m.Error, m.day.tasks)
 	}
 
 	m = press(t, m, "t")
 	m.TextInput.SetValue("30m")
 	m = press(t, m, "enter")
-	if m.Error != nil || m.Tasks[0].TimeMinutes != 30 {
-		t.Fatalf("valid time not applied: err=%v time=%d", m.Error, m.Tasks[0].TimeMinutes)
+	if m.Error != nil || m.day.tasks[0].TimeMinutes != 30 {
+		t.Fatalf("valid time not applied: err=%v time=%d", m.Error, m.day.tasks[0].TimeMinutes)
 	}
 
 	m = press(t, m, "t")
@@ -213,8 +212,8 @@ func TestInvalidTimeInputShowsError(t *testing.T) {
 	if m.Error == nil {
 		t.Fatal("expected an error for invalid time input")
 	}
-	if m.Tasks[0].TimeMinutes != 30 {
-		t.Errorf("invalid input changed time to %d", m.Tasks[0].TimeMinutes)
+	if m.day.tasks[0].TimeMinutes != 30 {
+		t.Errorf("invalid input changed time to %d", m.day.tasks[0].TimeMinutes)
 	}
 	if !strings.Contains(m.View(), "invalid duration") {
 		t.Errorf("View does not show the time error:\n%s", m.View())
@@ -236,7 +235,7 @@ func TestRolloverRefusesDoneTask(t *testing.T) {
 	m, s := newTestModel(t)
 	m = addTask(t, m, "finished")
 	m = press(t, m, "enter") // mark done
-	if !m.Tasks[0].Done {
+	if !m.day.tasks[0].Done {
 		t.Fatal("setup: task not done")
 	}
 
@@ -244,7 +243,7 @@ func TestRolloverRefusesDoneTask(t *testing.T) {
 	if m.Error == nil || !strings.Contains(m.Error.Error(), "done") {
 		t.Errorf("expected a refusal for a done task, got %v", m.Error)
 	}
-	tomorrow, err := s.LoadDay(m.CurrentDate.AddDate(0, 0, 1))
+	tomorrow, err := s.LoadDay(m.day.date.AddDate(0, 0, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +255,7 @@ func TestRolloverRefusesDoneTask(t *testing.T) {
 func TestRolloverTwiceDoesNotDuplicate(t *testing.T) {
 	m, s := newTestModel(t)
 	m = addTask(t, m, "carry me")
-	m.Tasks[0].TimeMinutes = 30
+	m.day.tasks[0].TimeMinutes = 30
 
 	m = press(t, m, "y")
 	if m.Error != nil {
@@ -267,7 +266,7 @@ func TestRolloverTwiceDoesNotDuplicate(t *testing.T) {
 		t.Errorf("second rollover not reported as already done: %v", m.Error)
 	}
 
-	tomorrow, err := s.LoadDay(m.CurrentDate.AddDate(0, 0, 1))
+	tomorrow, err := s.LoadDay(m.day.date.AddDate(0, 0, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,8 +373,8 @@ func TestLinkSearchStartsFiltering(t *testing.T) {
 	}
 
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if m.Mode != ModeNav || len(m.Tasks) != 1 || m.Tasks[0].Description != "Bubbletea" {
-		t.Errorf("enter did not create the task: mode=%v tasks=%v", m.Mode, m.Tasks)
+	if m.Mode != ModeNav || len(m.day.tasks) != 1 || m.day.tasks[0].Description != "Bubbletea" {
+		t.Errorf("enter did not create the task: mode=%v tasks=%v", m.Mode, m.day.tasks)
 	}
 }
 

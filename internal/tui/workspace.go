@@ -16,8 +16,8 @@ func (m *Model) switchWorkspace(name string) {
 		m.Error = err
 		return
 	}
+	m.day.cursor = 0
 	m.loadDay()
-	m.Cursor = 0
 	if err != nil && m.Error == nil {
 		m.Error = err
 	}

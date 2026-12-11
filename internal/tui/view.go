@@ -37,21 +37,21 @@ func (m Model) viewDay() string {
 	// Header
 	header := HeaderStyle.Render(fmt.Sprintf("%s | %s | Total Time: %s",
 		strings.ToUpper(m.Store.Workspace()),
-		m.CurrentDate.Format("Monday, Jan 2, 2006"),
-		storage.FormatMinutes(m.GetTotalTime())))
+		m.day.date.Format("Monday, Jan 2, 2006"),
+		storage.FormatMinutes(m.day.totalMinutes())))
 	s.WriteString(header + "\n")
 
 	// Nav Hints (Top)
 	s.WriteString(HelpStyle.Render(help) + "\n")
 
 	// Tasks
-	if len(m.Tasks) == 0 {
+	if len(m.day.tasks) == 0 {
 		s.WriteString("  No tasks for this day.\n")
 	} else {
-		for i, task := range m.Tasks {
+		for i, task := range m.day.tasks {
 			cursor := " "
 			style := NormalStyle
-			if m.Cursor == i {
+			if m.day.cursor == i {
 				cursor = ">"
 				style = SelectedStyle
 			}
@@ -94,8 +94,8 @@ func (m Model) errorLine() string {
 	switch {
 	case m.Error != nil:
 		return ErrorStyle.Render("Error: " + m.Error.Error())
-	case m.LoadErr != nil:
-		return ErrorStyle.Render("Read-only: " + m.LoadErr.Error())
+	case m.day.loadErr != nil:
+		return ErrorStyle.Render("Read-only: " + m.day.loadErr.Error())
 	}
 	return ""
 }

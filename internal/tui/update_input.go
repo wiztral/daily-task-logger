@@ -47,9 +47,13 @@ func (m *Model) submitInput(val string) {
 
 	switch mode {
 	case ModeAddTask:
-		m.Tasks = append(m.Tasks, storage.Task{Description: val})
+		m.day.tasks = append(m.day.tasks, storage.Task{Description: val})
 	case ModeEditTask:
-		m.Tasks[m.Cursor].Description = val
+		task := m.day.selected()
+		if task == nil {
+			return
+		}
+		task.Description = val
 	case ModeEditTime:
 		if strings.TrimSpace(val) == "" {
 			return
@@ -67,7 +71,8 @@ func (m *Model) submitInput(val string) {
 // "1h 20m" replaces the logged time. Invalid input returns an error and
 // leaves the task unchanged.
 func (m *Model) setOrAdjustTime(input string) error {
-	if len(m.Tasks) == 0 {
+	task := m.day.selected()
+	if task == nil {
 		return nil
 	}
 
@@ -84,7 +89,6 @@ func (m *Model) setOrAdjustTime(input string) error {
 		return err
 	}
 
-	task := &m.Tasks[m.Cursor]
 	switch sign {
 	case 1:
 		task.TimeMinutes += duration

@@ -48,12 +48,8 @@ const (
 type Model struct {
 	// Store reads and writes logs and links.
 	Store *storage.Store
-	// CurrentDate is the day being shown.
-	CurrentDate time.Time
-	// Tasks are the tasks of CurrentDate.
-	Tasks []storage.Task
-	// Cursor is the index of the selected task.
-	Cursor int
+	// day is the day being shown, its tasks and the selected task.
+	day day
 	// Mode is the current interaction mode.
 	Mode Mode
 	// TextInput reads task, time and workspace input.
@@ -70,9 +66,6 @@ type Model struct {
 	// Error is the last storage or input error, shown in the View. It is
 	// cleared on the next keypress.
 	Error error
-	// LoadErr is set when the log for CurrentDate could not be read. While
-	// set, the day is read-only so a save cannot overwrite the unreadable file.
-	LoadErr error
 	// Width and Height are the terminal size.
 	Width  int
 	Height int
@@ -104,12 +97,12 @@ func NewModel(s *storage.Store) Model {
 	)
 
 	m := Model{
-		Store:       s,
-		CurrentDate: time.Now(),
-		Mode:        ModeNav,
-		TextInput:   textInput,
-		LinkInput:   linkInput,
-		LinkList:    linkList,
+		Store:     s,
+		day:       day{date: time.Now()},
+		Mode:      ModeNav,
+		TextInput: textInput,
+		LinkInput: linkInput,
+		LinkList:  linkList,
 	}
 	m.loadDay()
 	return m
@@ -117,46 +110,44 @@ func NewModel(s *storage.Store) Model {
 
 // GetTotalTime returns the minutes logged across all tasks of the day.
 func (m Model) GetTotalTime() int {
-	total := 0
-	for _, t := range m.Tasks {
-		total += t.TimeMinutes
-	}
-	return total
+	return m.day.totalMinutes()
 }
 
-// loadDay replaces Tasks with the log for CurrentDate in the current
-// workspace. If the log cannot be read, Tasks is emptied, the day is marked
-// read-only (LoadErr) and the error is shown.
+// loadDay replaces the day's tasks with the log for its date in the current
+// workspace and keeps the cursor on a task. If the log cannot be read, the
+// tasks are emptied, the day is marked read-only (loadErr) and the error is
+// shown.
 func (m *Model) loadDay() {
-	tasks, err := m.Store.LoadDay(m.CurrentDate)
+	tasks, err := m.Store.LoadDay(m.day.date)
 	if err != nil {
-		m.Tasks = []storage.Task{}
-		m.LoadErr = err
+		m.day.tasks = []storage.Task{}
+		m.day.loadErr = err
 		m.Error = err
-		return
+	} else {
+		m.day.tasks = tasks
+		m.day.loadErr = nil
 	}
-	m.Tasks = tasks
-	m.LoadErr = nil
+	m.day.clampCursor()
 }
 
 // canEdit reports whether the current day may be modified. It sets Error
 // when the day is read-only because its log could not be read.
 func (m *Model) canEdit() bool {
-	if m.LoadErr != nil {
-		m.Error = fmt.Errorf("day is read-only because its log could not be read: %w", m.LoadErr)
+	if m.day.loadErr != nil {
+		m.Error = fmt.Errorf("day is read-only because its log could not be read: %w", m.day.loadErr)
 		return false
 	}
 	return true
 }
 
-// saveDay writes Tasks to the log for CurrentDate in the current workspace.
+// saveDay writes the day's tasks to its log in the current workspace.
 // It refuses to write when the day failed to load, so an unreadable log is
 // never overwritten with an empty or partial task list.
 func (m *Model) saveDay() {
 	if !m.canEdit() {
 		return
 	}
-	if err := m.Store.SaveDay(m.CurrentDate, m.Tasks); err != nil {
+	if err := m.Store.SaveDay(m.day.date, m.day.tasks); err != nil {
 		m.Error = err
 	}
 }

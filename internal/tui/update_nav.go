@@ -1,8 +1,7 @@
 package tui
 
 import (
-	"errors"
-	"fmt"
+	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
@@ -15,38 +14,26 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "j", "down":
-		if m.Cursor < len(m.Tasks)-1 {
-			m.Cursor++
-		}
+		m.day.moveCursor(1)
 
 	case "J", "shift+down":
-		if m.Cursor < len(m.Tasks)-1 {
-			m.Tasks[m.Cursor], m.Tasks[m.Cursor+1] = m.Tasks[m.Cursor+1], m.Tasks[m.Cursor]
-			m.Cursor++
+		if m.day.swap(1) {
 			m.saveDay()
 		}
 
 	case "k", "up":
-		if m.Cursor > 0 {
-			m.Cursor--
-		}
+		m.day.moveCursor(-1)
 
 	case "K", "shift+up":
-		if m.Cursor > 0 {
-			m.Tasks[m.Cursor], m.Tasks[m.Cursor-1] = m.Tasks[m.Cursor-1], m.Tasks[m.Cursor]
-			m.Cursor--
+		if m.day.swap(-1) {
 			m.saveDay()
 		}
 
 	case "h", "left":
-		m.CurrentDate = m.CurrentDate.AddDate(0, 0, -1)
-		m.loadDay()
-		m.Cursor = 0
+		m.showDay(m.day.date.AddDate(0, 0, -1))
 
 	case "l", "right":
-		m.CurrentDate = m.CurrentDate.AddDate(0, 0, 1)
-		m.loadDay()
-		m.Cursor = 0
+		m.showDay(m.day.date.AddDate(0, 0, 1))
 
 	case "o":
 		if !m.canEdit() {
@@ -58,14 +45,14 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 
 	case "i":
-		if len(m.Tasks) > 0 {
+		if task := m.day.selected(); task != nil {
 			m.Mode = ModeEditTask
-			m.TextInput.SetValue(m.Tasks[m.Cursor].Description)
+			m.TextInput.SetValue(task.Description)
 			return m, textinput.Blink
 		}
 
 	case "t":
-		if len(m.Tasks) > 0 {
+		if m.day.selected() != nil {
 			m.Mode = ModeEditTime
 			m.TextInput.Placeholder = ""
 			m.TextInput.SetValue("")
@@ -73,31 +60,30 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case "enter":
-		if len(m.Tasks) > 0 {
-			m.Tasks[m.Cursor].Done = !m.Tasks[m.Cursor].Done
+		if task := m.day.selected(); task != nil {
+			task.Done = !task.Done
 			m.saveDay()
 		}
 
 	case "d":
-		if len(m.Tasks) > 0 {
-			m.Tasks = append(m.Tasks[:m.Cursor], m.Tasks[m.Cursor+1:]...)
-			if m.Cursor >= len(m.Tasks) && m.Cursor > 0 {
-				m.Cursor--
-			}
+		if m.day.removeSelected() {
 			m.saveDay()
 		}
 
 	case "g":
-		m.Cursor = 0
+		m.day.cursor = 0
 
 	case "G":
-		if len(m.Tasks) > 0 {
-			m.Cursor = len(m.Tasks) - 1
-		}
+		m.day.cursor = len(m.day.tasks) - 1
+		m.day.clampCursor()
 
 	case "y":
-		if len(m.Tasks) > 0 {
-			m.rollOverSelected()
+		if task := m.day.selected(); task != nil {
+			// Store.RollOver's errors (done, already rolled over, unreadable
+			// next day) are shown as they are.
+			if err := m.Store.RollOver(m.day.date, *task); err != nil {
+				m.Error = err
+			}
 		}
 
 	case "w":
@@ -113,7 +99,7 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, textinput.Blink
 
 	case "s":
-		if len(m.Tasks) > 0 {
+		if m.day.selected() != nil {
 			m.startLinkSearch(IntentAttach)
 		}
 
@@ -123,8 +109,8 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case "v":
-		if len(m.Tasks) > 0 && m.Tasks[m.Cursor].URL != "" {
-			if err := openURL(m.Tasks[m.Cursor].URL); err != nil {
+		if task := m.day.selected(); task != nil && task.URL != "" {
+			if err := openURL(task.URL); err != nil {
 				m.Error = err
 			}
 		}
@@ -138,35 +124,9 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// rollOverSelected copies the selected unfinished task to the next day, with
-// its time reset. It refuses done tasks, does not add a task tomorrow already
-// has (same description and URL), and never saves over a log it could not
-// read. Outcomes other than a successful copy are reported via Error.
-func (m *Model) rollOverSelected() {
-	task := m.Tasks[m.Cursor]
-	if task.Done {
-		m.Error = errors.New("task is already done; only unfinished tasks are rolled over")
-		return
-	}
-
-	tomorrow := m.CurrentDate.AddDate(0, 0, 1)
-	tomorrowTasks, err := m.Store.LoadDay(tomorrow)
-	if err != nil {
-		// Never overwrite a log we could not read.
-		m.Error = err
-		return
-	}
-	for _, t := range tomorrowTasks {
-		if t.Description == task.Description && t.URL == task.URL {
-			m.Error = fmt.Errorf("task was already rolled over to %s", tomorrow.Format("Mon, Jan 2"))
-			return
-		}
-	}
-
-	task.Done = false
-	task.TimeMinutes = 0
-	tomorrowTasks = append(tomorrowTasks, task)
-	if err := m.Store.SaveDay(tomorrow, tomorrowTasks); err != nil {
-		m.Error = err
-	}
+// showDay loads and shows date's log with the first task selected.
+func (m *Model) showDay(date time.Time) {
+	m.day.date = date
+	m.day.cursor = 0
+	m.loadDay()
 }
