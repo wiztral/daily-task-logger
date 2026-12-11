@@ -2,9 +2,11 @@ package storage
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -169,10 +171,10 @@ func TestPreservesNonTaskLinesAndUppercaseX(t *testing.T) {
 		"- [x] shipped (Time: 1h)",
 		"> a note about the first task",
 		"- [x] second (Time: 0m)",
-		"- [ ] third (Time: 0m)",
 		"",
 		"## Notes",
 		"free text",
+		"- [ ] third (Time: 0m)", // lines after the last task belong to it
 	}, "\n") + "\n"
 	if string(got) != want {
 		t.Fatalf("saved file:\n%s\nwant:\n%s", got, want)
@@ -321,14 +323,96 @@ func TestNotesFollowTheirTask(t *testing.T) {
 	}
 	a, b, c := Task{Description: "a"}, Task{Description: "b"}, Task{Description: "c"}
 
+	// Lines after the last task belong to it and move with it.
 	check("reorder", []Task{c, b, a},
-		"# Top", "- [ ] c (Time: 0m)", "- [ ] b (Time: 0m)", "> note b", "- [ ] a (Time: 0m)", "> note a", "## End")
+		"# Top", "- [ ] c (Time: 0m)", "## End", "- [ ] b (Time: 0m)", "> note b", "- [ ] a (Time: 0m)", "> note a")
+	check("delete last", []Task{a, b},
+		"# Top", "- [ ] a (Time: 0m)", "> note a", "- [ ] b (Time: 0m)", "> note b", "## End")
+	check("delete all", []Task{},
+		"# Top", "> note a", "> note b", "## End")
 	check("delete middle", []Task{a, c},
 		"# Top", "- [ ] a (Time: 0m)", "> note a", "> note b", "- [ ] c (Time: 0m)", "## End")
 	check("delete first", []Task{b, c},
 		"# Top", "> note a", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)", "## End")
 	check("edit in place", []Task{{Description: "a2"}, b, c},
 		"# Top", "- [ ] a2 (Time: 0m)", "> note a", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)", "## End")
+}
+
+func TestNoteUnderLastTaskStaysAttached(t *testing.T) {
+	s := newTestStore(t)
+	path := s.FilePath(testDate)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "- [ ] a (Time: 0m)\n- [ ] b (Time: 0m)\n> note b\n"
+	a, b, c := Task{Description: "a"}, Task{Description: "b"}, Task{Description: "c"}
+	check := func(name string, do func() error, want ...string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := do(); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, _ := os.ReadFile(path)
+		if w := strings.Join(want, "\n") + "\n"; string(got) != w {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, got, w)
+		}
+	}
+
+	check("add", func() error { return s.SaveDay(testDate, []Task{a, b, c}) },
+		"- [ ] a (Time: 0m)", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)")
+	check("rollover into day", func() error { return s.RollOver(testDate.AddDate(0, 0, -1), c) },
+		"- [ ] a (Time: 0m)", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)")
+	check("reorder last", func() error { return s.SaveDay(testDate, []Task{b, a}) },
+		"- [ ] b (Time: 0m)", "> note b", "- [ ] a (Time: 0m)")
+	check("delete last", func() error { return s.SaveDay(testDate, []Task{a}) },
+		"- [ ] a (Time: 0m)", "> note b")
+}
+
+func TestWriteFileAtomicKeepsFileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX file modes are not supported on Windows")
+	}
+	path := filepath.Join(t.TempDir(), "f.md")
+	if err := writeFileAtomic(path, []byte("one\n")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != filePerm {
+		t.Fatalf("new file mode = %v, want %v", fi.Mode().Perm(), fs.FileMode(filePerm))
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFileAtomic(path, []byte("two\n")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("mode after rewrite = %v, want 0600", fi.Mode().Perm())
+	}
+}
+
+func TestWriteFileAtomicDoesNotRetryPermanentRenameError(t *testing.T) {
+	calls := 0
+	permanent := &os.LinkError{Op: "rename", Err: fs.ErrNotExist}
+	orig := rename
+	rename = func(oldpath, newpath string) error {
+		calls++
+		return permanent
+	}
+	t.Cleanup(func() { rename = orig })
+
+	dir := t.TempDir()
+	err := writeFileAtomic(filepath.Join(dir, "f.md"), []byte("x"))
+	if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("err = %v, want wrapping ErrNotExist", err)
+	}
+	if calls != 1 {
+		t.Fatalf("rename called %d times, want 1", calls)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("temp file left behind: %v", entries)
+	}
 }
 
 func TestSetWorkspaceReusesExistingCase(t *testing.T) {

@@ -262,7 +262,6 @@ func (s *Store) SetWorkspace(name string) error {
 // hand-edited content) kept so that saving does not discard it.
 type extraLine struct {
 	afterTask int // index of the task line preceding this line, or -1 if none
-	trailer   bool
 	text      string
 }
 
@@ -293,12 +292,6 @@ func readLog(path string) ([]Task, []extraLine, error) {
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	// Lines after the last task stay at the end of the file.
-	for i := range extras {
-		if len(tasks) > 0 && extras[i].afterTask == len(tasks)-1 {
-			extras[i].trailer = true
-		}
 	}
 	return tasks, extras, nil
 }
@@ -346,11 +339,12 @@ func matchTasks(old, new []Task) []int {
 }
 
 // SaveDay atomically writes tasks to the daily log for date. Non-task lines
-// already present in the file are preserved: lines after the last task stay
-// at the end, lines before the first task stay at the top, and every other
-// line follows the task it followed before (matched by description and URL).
-// If that task was removed, the line follows the nearest earlier surviving
-// task, or goes to the top if there is none.
+// already present in the file are preserved: lines before the first task stay
+// at the top, and every other line (including lines after the last task)
+// follows the task it followed before (matched by description and URL), so a
+// task's notes move with it and new tasks are written after them. If that
+// task was removed, the line follows the nearest earlier surviving task, or
+// goes to the top if there is none.
 func (s *Store) SaveDay(date time.Time, tasks []Task) error {
 	path := s.FilePath(date)
 	oldTasks, extras, err := readLog(path)
@@ -359,13 +353,9 @@ func (s *Store) SaveDay(date time.Time, tasks []Task) error {
 	}
 
 	oldToNew := matchTasks(oldTasks, tasks)
-	var top, trailer []string
+	var top []string
 	after := make([][]string, len(tasks))
 	for _, e := range extras {
-		if e.trailer {
-			trailer = append(trailer, e.text)
-			continue
-		}
 		anchor := -1
 		for i := e.afterTask; i >= 0; i-- {
 			if oldToNew[i] >= 0 {
@@ -391,7 +381,6 @@ func (s *Store) SaveDay(date time.Time, tasks []Task) error {
 		buf.WriteString(task.String() + "\n")
 		writeLines(after[i])
 	}
-	writeLines(trailer)
 
 	if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
 		return fmt.Errorf("save tasks: create workspace dir: %w", err)
@@ -403,18 +392,28 @@ func (s *Store) SaveDay(date time.Time, tasks []Task) error {
 }
 
 // renameRetryDelays are the pauses between attempts to rename a temp file
-// over its target. On Windows a rename fails while another process (an
-// editor, a virus scanner, a sync client) has the target open, which is
-// usually brief.
+// over its target after a transient failure (see isTransientRenameErr). On
+// Windows a rename fails while another process (an editor, a virus scanner, a
+// sync client) has the target open, which is usually brief. The total is kept
+// small because saves run on the UI goroutine.
 var renameRetryDelays = []time.Duration{
-	25 * time.Millisecond, 50 * time.Millisecond, 100 * time.Millisecond,
-	150 * time.Millisecond, 175 * time.Millisecond,
+	50 * time.Millisecond, 50 * time.Millisecond, 50 * time.Millisecond,
 }
 
+// rename is os.Rename, replaceable in tests.
+var rename = os.Rename
+
 // writeFileAtomic writes data to a temp file in the target directory and
-// renames it over path, so readers never observe a truncated file. A failing
-// rename is retried briefly; the temp file is removed if writing fails.
+// renames it over path, so readers never observe a truncated file. The mode
+// of an existing target is kept; a new file gets filePerm. A rename that
+// fails transiently is retried briefly; the temp file is removed if writing
+// fails.
 func writeFileAtomic(path string, data []byte) (err error) {
+	perm := fs.FileMode(filePerm)
+	if fi, statErr := os.Stat(path); statErr == nil {
+		perm = fi.Mode().Perm()
+	}
+
 	dir := filepath.Dir(path)
 	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
@@ -437,14 +436,14 @@ func writeFileAtomic(path string, data []byte) (err error) {
 	if err = tmp.Close(); err != nil {
 		return fmt.Errorf("close %s: %w", tmpName, err)
 	}
-	if err = os.Chmod(tmpName, filePerm); err != nil {
+	if err = os.Chmod(tmpName, perm); err != nil {
 		return fmt.Errorf("chmod %s: %w", tmpName, err)
 	}
 	for attempt := 0; ; attempt++ {
-		if err = os.Rename(tmpName, path); err == nil {
+		if err = rename(tmpName, path); err == nil {
 			break
 		}
-		if attempt == len(renameRetryDelays) {
+		if attempt == len(renameRetryDelays) || !isTransientRenameErr(err) {
 			return fmt.Errorf("rename %s to %s: %w", tmpName, path, err)
 		}
 		time.Sleep(renameRetryDelays[attempt])
