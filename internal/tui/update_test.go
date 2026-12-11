@@ -178,15 +178,13 @@ func TestSetOrAdjustTime(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		m := Model{
-			day: day{tasks: []storage.Task{{TimeMinutes: tt.initial}}},
-		}
-		err := m.setOrAdjustTime(tt.input)
+		task := storage.Task{TimeMinutes: tt.initial}
+		err := setOrAdjustTime(&task, tt.input)
 		if (err != nil) != tt.wantErr {
 			t.Errorf("setOrAdjustTime(%d, %q) error = %v, wantErr %v", tt.initial, tt.input, err, tt.wantErr)
 		}
-		if m.day.tasks[0].TimeMinutes != tt.expected {
-			t.Errorf("setOrAdjustTime(%d, %q) = %d, want %d", tt.initial, tt.input, m.day.tasks[0].TimeMinutes, tt.expected)
+		if task.TimeMinutes != tt.expected {
+			t.Errorf("setOrAdjustTime(%d, %q) = %d, want %d", tt.initial, tt.input, task.TimeMinutes, tt.expected)
 		}
 	}
 }

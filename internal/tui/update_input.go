@@ -36,40 +36,41 @@ func (m Model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // submitAddTask appends a task described by val and saves the day.
 func (m *Model) submitAddTask(val string) tea.Cmd {
-	if !m.canEdit() {
-		return nil
-	}
-	m.day.tasks = append(m.day.tasks, storage.Task{Description: val})
-	m.saveDay()
+	m.mutateDay(func(d *day) bool {
+		d.tasks = append(d.tasks, storage.Task{Description: val})
+		return true
+	})
 	return nil
 }
 
 // submitEditTask sets the selected task's description to val and saves the
 // day.
 func (m *Model) submitEditTask(val string) tea.Cmd {
-	if !m.canEdit() {
-		return nil
-	}
-	task := m.day.selected()
-	if task == nil {
-		return nil
-	}
-	task.Description = val
-	m.saveDay()
+	m.mutateDay(func(d *day) bool {
+		task := d.selected()
+		if task == nil {
+			return false
+		}
+		task.Description = val
+		return true
+	})
 	return nil
 }
 
 // submitEditTime applies val to the selected task's time (see
 // setOrAdjustTime) and saves the day. Whitespace-only input cancels.
 func (m *Model) submitEditTime(val string) tea.Cmd {
-	if !m.canEdit() || strings.TrimSpace(val) == "" {
+	if strings.TrimSpace(val) == "" {
 		return nil
 	}
-	if err := m.setOrAdjustTime(val); err != nil {
-		m.Err = err
-		return nil
+	var parseErr error
+	m.mutateDay(func(d *day) bool {
+		parseErr = setOrAdjustTime(d.selected(), val)
+		return parseErr == nil && d.selected() != nil
+	})
+	if parseErr != nil {
+		m.Err = parseErr
 	}
-	m.saveDay()
 	return nil
 }
 
@@ -80,12 +81,11 @@ func (m *Model) submitWorkspace(val string) tea.Cmd {
 	return nil
 }
 
-// setOrAdjustTime applies user time input to the selected task: "+15m" adds,
-// "-10min" subtracts (clamped at zero), and an unsigned duration such as
-// "1h 20m" replaces the logged time. Invalid input returns an error and
-// leaves the task unchanged.
-func (m *Model) setOrAdjustTime(input string) error {
-	task := m.day.selected()
+// setOrAdjustTime applies user time input to task: "+15m" adds, "-10min"
+// subtracts (clamped at zero), and an unsigned duration such as "1h 20m"
+// replaces the logged time. Invalid input returns an error and leaves the
+// task unchanged. A nil task is left alone.
+func setOrAdjustTime(task *storage.Task, input string) error {
 	if task == nil {
 		return nil
 	}

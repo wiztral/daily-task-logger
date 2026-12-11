@@ -19,6 +19,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Leave room for the help and error lines below the list.
 		m.LinkList.SetSize(msg.Width, max(msg.Height-2, 0))
 	case tea.KeyMsg:
+		// ctrl+c quits from every mode, including text input and link search.
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
 		// A keypress starts a new action; drop the previous action's error.
 		m.Err = nil
 	}

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/charmbracelet/bubbles/list"
@@ -133,14 +134,31 @@ func (m *Model) canEdit() bool {
 	return true
 }
 
-// saveDay writes the day's tasks to its log in the current workspace.
-// It refuses to write when the day failed to load, so an unreadable log is
+// mutateDay applies change to the day and writes the day's tasks to its log
+// in the current workspace, as one transaction: change reports whether it
+// changed anything, and if it did not, or the save fails, the tasks and
+// cursor are restored to what they were before, so the UI never shows
+// changes that are not on disk. A failed save is returned and left in Err.
+// It refuses to change a day that failed to load, so an unreadable log is
 // never overwritten with an empty or partial task list.
-func (m *Model) saveDay() {
+func (m *Model) mutateDay(change func(d *day) bool) error {
 	if !m.canEdit() {
-		return
+		return m.Err
+	}
+	// change may modify tasks in place (swap, removeSelected), so keep a
+	// copy rather than the slice itself.
+	tasks, cursor := slices.Clone(m.day.tasks), m.day.cursor
+	restore := func() {
+		m.day.tasks, m.day.cursor = tasks, cursor
+	}
+	if !change(&m.day) {
+		restore()
+		return nil
 	}
 	if err := m.Store.SaveDay(m.day.date, m.day.tasks); err != nil {
+		restore()
 		m.Err = err
+		return err
 	}
+	return nil
 }

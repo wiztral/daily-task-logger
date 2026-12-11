@@ -7,7 +7,7 @@ import (
 // updateNav handles a key in ModeNav.
 func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "q", "ctrl+c":
+	case "q":
 		return m, tea.Quit
 
 	case "j", "down":
@@ -45,15 +45,17 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 
 	case "enter":
-		if task := m.day.selected(); task != nil {
+		m.mutateDay(func(d *day) bool {
+			task := d.selected()
+			if task == nil {
+				return false
+			}
 			task.Done = !task.Done
-			m.saveDay()
-		}
+			return true
+		})
 
 	case "d":
-		if m.day.removeSelected() {
-			m.saveDay()
-		}
+		m.mutateDay((*day).removeSelected)
 
 	case "g":
 		m.day.cursor = 0
@@ -106,9 +108,7 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // moveTask swaps the selected task with the one delta places away and
 // saves the day if it moved.
 func (m *Model) moveTask(delta int) {
-	if m.day.swap(delta) {
-		m.saveDay()
-	}
+	m.mutateDay(func(d *day) bool { return d.swap(delta) })
 }
 
 // shiftDay loads and shows the log delta days away with the first task

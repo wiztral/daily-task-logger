@@ -51,8 +51,6 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 func (m Model) updateLinkSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if keyMsg, ok := msg.(tea.KeyMsg); ok {
 		switch keyMsg.String() {
-		case "ctrl+c":
-			return m, tea.Quit
 		case "up", "ctrl+p", "ctrl+k":
 			m.LinkList.CursorUp()
 			return m, nil
@@ -62,7 +60,7 @@ func (m Model) updateLinkSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "tab", "shift+tab":
 			return m, nil
 		case "enter":
-			if item, ok := m.LinkList.SelectedItem().(linkItem); ok && m.canEdit() {
+			if item, ok := m.LinkList.SelectedItem().(linkItem); ok {
 				m.useLink(item.link)
 			}
 			m.Mode = ModeNav
@@ -82,17 +80,19 @@ func (m Model) updateLinkSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // useLink applies the chosen link according to LinkIntent and saves the day.
 func (m *Model) useLink(link storage.Link) {
-	switch m.LinkIntent {
-	case IntentAttach:
-		task := m.day.selected()
-		if task == nil {
-			return
+	m.mutateDay(func(d *day) bool {
+		switch m.LinkIntent {
+		case IntentAttach:
+			task := d.selected()
+			if task == nil {
+				return false
+			}
+			task.URL = link.URL
+		default:
+			d.tasks = append(d.tasks, link.NewTask())
 		}
-		task.URL = link.URL
-	default:
-		m.day.tasks = append(m.day.tasks, link.NewTask())
-	}
-	m.saveDay()
+		return true
+	})
 }
 
 // startLinkSearch enters link-search mode with the given intent, with the
