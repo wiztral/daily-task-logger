@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // updateInput handles a key in the input modes (every mode with an input

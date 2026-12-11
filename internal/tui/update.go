@@ -25,6 +25,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// A keypress starts a new action; drop the previous action's error.
 		m.Err = nil
+	case editorDoneMsg:
+		m.linksEdited(msg)
+		return m, nil
 	}
 
 	if m.Mode == ModeSearchLinks {

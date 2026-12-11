@@ -1,4 +1,4 @@
-BINARY_NAME=task-logger$(shell go env GOEXE)
+BINARY_NAME=daylog$(shell go env GOEXE)
 DIST_DIR=dist
 
 # Recipes run in a POSIX shell, except on Windows when make finds no sh.exe
@@ -9,12 +9,15 @@ else
 RMDIR=rm -rf "$(DIST_DIR)"
 endif
 
-.PHONY: all build clean test run
+.PHONY: all build install clean test run
 
 all: build
 
 build:
-	go build -o $(DIST_DIR)/$(BINARY_NAME) main.go
+	go build -o $(DIST_DIR)/$(BINARY_NAME) ./cmd/daylog
+
+install:
+	go install ./cmd/daylog
 
 clean:
 	$(RMDIR)
@@ -23,4 +26,4 @@ test:
 	go test ./...
 
 run:
-	go run main.go
+	go run ./cmd/daylog

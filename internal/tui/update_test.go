@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 func newTestModel(t *testing.T) (Model, *storage.Store) {

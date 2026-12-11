@@ -6,8 +6,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"daily-task-logger/internal/storage"
-	"daily-task-logger/internal/tui"
+	"github.com/wiztral/daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/tui"
 )
 
 func main() {

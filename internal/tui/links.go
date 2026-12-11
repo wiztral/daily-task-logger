@@ -7,7 +7,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // linkItem adapts a storage.Link to a list item.
@@ -109,14 +109,16 @@ func (m *Model) startLinkSearch(intent LinkIntent) {
 	m.LinkIntent = intent
 }
 
-// loadLinksIntoList fills LinkList from the current workspace's links. On
-// failure it sets Err and returns false.
+// loadLinksIntoList fills LinkList from the current workspace's links,
+// showing any malformed-line warnings in Err. On failure it sets Err and
+// returns false.
 func (m *Model) loadLinksIntoList() bool {
-	links, err := m.Store.LoadLinks()
+	links, warnings, err := m.Store.ReadLinks()
 	if err != nil {
 		m.Err = err
 		return false
 	}
+	m.setLinkWarnings(warnings)
 	items := make([]list.Item, len(links))
 	for i, link := range links {
 		items[i] = linkItem{link: link}

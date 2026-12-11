@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"runtime"
+
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -78,6 +80,9 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "a":
 		return m, m.beginInput(ModeAddLinkTitle, "")
+
+	case "L":
+		return m, m.editLinks(runtime.GOOS)
 
 	case "s":
 		if m.day.selected() != nil {

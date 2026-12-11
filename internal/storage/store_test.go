@@ -71,7 +71,7 @@ func TestAtomicWriteLeavesNoTempFiles(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	want := []string{"2026-03-14.md", "links.json"}
+	want := []string{"2026-03-14.md", "links.md"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("workspace contents = %v, want %v", names, want)
 	}

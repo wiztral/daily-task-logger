@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 func TestDayCursorAndEdits(t *testing.T) {

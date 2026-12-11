@@ -8,7 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // breakSave makes every save of m's day fail by putting a non-empty

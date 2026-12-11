@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // View implements tea.Model: the link list in ModeSearchLinks, otherwise
@@ -104,7 +104,7 @@ func (m Model) errorLine() string {
 var navHelp = strings.Join([]string{
 	"j/k ↑/↓: cursor • J/K ⇧↑/⇧↓: move task • g/G: top/bottom • h/l ←/→: day • w: workspace • [/]: cycle",
 	"o: add • i: edit • d: delete • t: time • enter: toggle done • y: roll over to next day",
-	"a: add link • s: attach link • S: task from link • v: open link • q/ctrl+c: quit",
+	"a: add link • L: edit links • s: attach link • S: task from link • v: open link • q/ctrl+c: quit",
 }, "\n")
 
 // modeText returns the key hints and the input prompt for the current mode.

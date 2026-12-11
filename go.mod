@@ -1,4 +1,4 @@
-module daily-task-logger
+module github.com/wiztral/daily-task-logger
 
 go 1.25.6
 

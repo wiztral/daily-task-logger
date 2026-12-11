@@ -3,7 +3,7 @@ package tui
 import (
 	"time"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // day is the log of one date as shown in the TUI: its tasks, the selected

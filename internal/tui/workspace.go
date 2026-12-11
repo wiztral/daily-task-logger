@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // switchWorkspace makes name the current workspace and loads the current
@@ -19,6 +19,7 @@ func (m *Model) switchWorkspace(name string) {
 	}
 	m.day.cursor = 0
 	m.loadDay()
+	m.migrateLinks()
 	if err != nil && m.Err == nil {
 		m.Err = err
 	}

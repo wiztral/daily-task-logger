@@ -8,7 +8,7 @@ import (
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
 
-	"daily-task-logger/internal/storage"
+	"github.com/wiztral/daily-task-logger/internal/storage"
 )
 
 // Mode is the TUI's current interaction mode; it decides how keys are
@@ -104,7 +104,18 @@ func NewModel(s *storage.Store) Model {
 		LinkList:       linkList,
 	}
 	m.loadDay()
+	m.migrateLinks()
 	return m
+}
+
+// migrateLinks converts the current workspace's legacy links.json to
+// links.md (see Store.MigrateLinks), so external tools find links.md as soon
+// as a workspace has been opened. A failure is shown in Err unless another
+// error is already shown.
+func (m *Model) migrateLinks() {
+	if err := m.Store.MigrateLinks(); err != nil && m.Err == nil {
+		m.Err = err
+	}
 }
 
 // loadDay replaces the day's tasks with the log for its date in the current
