@@ -43,18 +43,23 @@ func (d linkDelegate) Render(w io.Writer, m list.Model, index int, listItem list
 	fmt.Fprintf(w, "%s %s", cursor, render(str))
 }
 
-// updateLinkSearch handles any message in ModeSearchLinks. Keys it does not
-// handle itself, and all non-key messages, go to LinkList.
+// updateLinkSearch handles any message in ModeSearchLinks. The list stays in
+// its filtering state for the whole search: navigation keys move the
+// selection here, and keys the list would treat as "accept filter" (tab,
+// shift+tab) are swallowed. Other keys, and all non-key messages, go to
+// LinkList so typing edits the filter.
 func (m Model) updateLinkSearch(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if keyMsg, ok := msg.(tea.KeyMsg); ok {
 		switch keyMsg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
-		case "ctrl+p":
+		case "up", "ctrl+p", "ctrl+k":
 			m.LinkList.CursorUp()
 			return m, nil
-		case "ctrl+n":
+		case "down", "ctrl+n", "ctrl+j":
 			m.LinkList.CursorDown()
+			return m, nil
+		case "tab", "shift+tab":
 			return m, nil
 		case "enter":
 			if item, ok := m.LinkList.SelectedItem().(linkItem); ok && m.canEdit() {
@@ -125,8 +130,9 @@ func (m *Model) loadLinksIntoList() bool {
 }
 
 // updateAddLink handles a key in ModeAddLinkTitle and ModeAddLinkURL. Enter
-// on the title moves on to the URL; enter on the URL saves the new link.
-// Empty input cancels.
+// on the title moves on to the URL; enter on the URL validates it (see
+// normalizeURL) and saves the new link, or shows an error and keeps the URL
+// input open. Empty input cancels.
 func (m Model) updateAddLink(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
@@ -148,8 +154,13 @@ func (m Model) updateAddLink(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.LinkInput.SetValue("")
 			return m, textinput.Blink
 		case ModeAddLinkURL:
+			linkURL, err := normalizeURL(val)
+			if err != nil {
+				m.Error = err
+				return m, nil
+			}
 			m.Mode = ModeNav
-			if err := m.Store.AddLink(storage.Link{Title: m.NewLinkTitle, URL: val}); err != nil {
+			if err := m.Store.AddLink(storage.Link{Title: m.NewLinkTitle, URL: linkURL}); err != nil {
 				m.Error = err
 			}
 			return m, nil

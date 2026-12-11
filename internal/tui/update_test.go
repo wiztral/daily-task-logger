@@ -390,23 +390,104 @@ func TestLinkSearchQDoesNotQuit(t *testing.T) {
 		t.Fatalf("q not typed into filter: mode=%v filter=%q", m.Mode, m.LinkList.FilterValue())
 	}
 
-	// With the filter accepted (not typing), q still must not quit.
+	// Tab does not leave the filter input, so q after it is still text.
 	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyTab})
-	if m.LinkList.FilterState() == list.Filtering {
-		t.Fatal("setup: filter not accepted")
-	}
 	m, cmd = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("q")})
 	if isQuit(cmd) {
 		t.Fatal("q in link search quit the app")
 	}
-	if m.Mode != ModeSearchLinks {
-		t.Errorf("q left link search: mode=%v", m.Mode)
+	if m.Mode != ModeSearchLinks || m.LinkList.FilterState() != list.Filtering || m.LinkList.FilterValue() != "qq" {
+		t.Errorf("tab left the filter input: mode=%v state=%v filter=%q", m.Mode, m.LinkList.FilterState(), m.LinkList.FilterValue())
 	}
 
 	// Esc returns to navigation.
 	m = press(t, m, "esc")
 	if m.Mode != ModeNav {
 		t.Errorf("esc did not leave link search: mode=%v", m.Mode)
+	}
+}
+
+func TestLinkSearchArrowsStayInFilter(t *testing.T) {
+	m := newLinkSearchModel(t)
+	m.LinkList.SetSize(80, 20)
+	moves := []struct {
+		msg  tea.KeyMsg
+		want int
+	}{
+		{tea.KeyMsg{Type: tea.KeyDown}, 1},
+		{tea.KeyMsg{Type: tea.KeyCtrlN}, 2},
+		{tea.KeyMsg{Type: tea.KeyUp}, 1},
+		{tea.KeyMsg{Type: tea.KeyCtrlK}, 0},
+		{tea.KeyMsg{Type: tea.KeyCtrlJ}, 1},
+		{tea.KeyMsg{Type: tea.KeyCtrlP}, 0},
+		{tea.KeyMsg{Type: tea.KeyTab}, 0},
+		{tea.KeyMsg{Type: tea.KeyShiftTab}, 0},
+	}
+	for _, mv := range moves {
+		m, _ = update(t, m, mv.msg)
+		if m.Mode != ModeSearchLinks || m.LinkList.FilterState() != list.Filtering {
+			t.Fatalf("%s left the filter input: mode=%v state=%v", mv.msg, m.Mode, m.LinkList.FilterState())
+		}
+		if got := m.LinkList.Index(); got != mv.want {
+			t.Fatalf("after %s: index = %d, want %d", mv.msg, got, mv.want)
+		}
+	}
+
+	// Typing still edits the filter after navigating.
+	m, _ = update(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("go")})
+	if m.LinkList.FilterValue() != "go" {
+		t.Errorf("filter = %q, want %q", m.LinkList.FilterValue(), "go")
+	}
+}
+
+func TestLinkSearchHidesListHelp(t *testing.T) {
+	m := newLinkSearchModel(t)
+	m.LinkList.SetSize(80, 20)
+	v := m.View()
+	if strings.Contains(v, "apply filter") {
+		t.Errorf("list's built-in help rendered:\n%s", v)
+	}
+	if !strings.Contains(v, "enter: select") {
+		t.Errorf("our help line missing:\n%s", v)
+	}
+}
+
+func addLink(t *testing.T, m Model, title, url string) Model {
+	t.Helper()
+	m = press(t, m, "a", title, "enter", url, "enter")
+	return m
+}
+
+func TestAddLinkPrependsHTTPS(t *testing.T) {
+	m, s := newTestModel(t)
+	m = addLink(t, m, "Example", "example.com")
+	if m.Error != nil || m.Mode != ModeNav {
+		t.Fatalf("add failed: mode=%v err=%v", m.Mode, m.Error)
+	}
+	links, err := s.LoadLinks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 1 || links[0].URL != "https://example.com" {
+		t.Fatalf("links = %v, want one with URL https://example.com", links)
+	}
+}
+
+func TestAddLinkRejectsUnsupportedScheme(t *testing.T) {
+	m, s := newTestModel(t)
+	m = addLink(t, m, "FTP", "ftp://x")
+	if m.Error == nil {
+		t.Fatal("expected an error for ftp://x")
+	}
+	if m.Mode != ModeAddLinkURL || m.LinkInput.Value() != "ftp://x" {
+		t.Errorf("URL input not kept open: mode=%v value=%q", m.Mode, m.LinkInput.Value())
+	}
+	links, err := s.LoadLinks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(links) != 0 {
+		t.Errorf("invalid link saved: %v", links)
 	}
 }
 

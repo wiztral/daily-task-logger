@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 
 	"daily-task-logger/internal/storage"
 )
@@ -24,19 +25,26 @@ func (m *Model) switchWorkspace(name string) {
 }
 
 // cycleWorkspace switches to the workspace delta places away from the
-// current one in ListWorkspaces order, wrapping around at either end. It
-// does nothing if the current workspace is not listed.
+// current one, wrapping around at either end. The cycle is ListWorkspaces
+// plus the current and the start workspace (sorted, without duplicates), so
+// a workspace without a directory yet (e.g. a fresh "default") can be
+// cycled away from and back to. Cycling never creates a directory for it
+// unless it is switched to and written.
 func (m *Model) cycleWorkspace(delta int) {
 	workspaces, err := m.Store.ListWorkspaces()
 	if err != nil {
 		m.Error = err
 		return
 	}
+	current := m.Store.Workspace()
+	workspaces = append(workspaces, current, m.startWorkspace)
+	slices.Sort(workspaces)
+	workspaces = slices.Compact(workspaces)
+
 	n := len(workspaces)
-	for i, name := range workspaces {
-		if name == m.Store.Workspace() {
-			m.switchWorkspace(workspaces[((i+delta)%n+n)%n])
-			return
-		}
+	i := slices.Index(workspaces, current)
+	next := workspaces[((i+delta)%n+n)%n]
+	if next != current {
+		m.switchWorkspace(next)
 	}
 }

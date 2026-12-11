@@ -103,7 +103,7 @@ func (m Model) errorLine() string {
 // navHelp is the key hints shown outside link search. It mirrors the
 // Shortcuts table in the README.
 var navHelp = strings.Join([]string{
-	"j/k: cursor • J/K: move task • g/G: top/bottom • h/l: day • w: workspace • [/]: cycle",
+	"j/k ↑/↓: cursor • J/K ⇧↑/⇧↓: move task • g/G: top/bottom • h/l ←/→: day • w: workspace • [/]: cycle",
 	"o: add • i: edit • d: delete • t: time • enter: toggle done • y: roll over to next day",
 	"a: add link • s: attach link • S: task from link • v: open link • q: quit",
 }, "\n")
@@ -113,13 +113,13 @@ var navHelp = strings.Join([]string{
 func (m Model) modeText() (help, prompt string) {
 	switch m.Mode {
 	case ModeSearchLinks:
-		return "type: filter • ctrl+p/ctrl+n: up/down • enter: select • esc: cancel", ""
+		return "type: filter • ↑/↓ ctrl+p/ctrl+n: up/down • enter: select • esc: cancel", ""
 	case ModeAddTask:
 		return navHelp, "Add Task:"
 	case ModeEditTask:
 		return navHelp, "Edit Task:"
 	case ModeEditTime:
-		return navHelp, "Edit Time (+15m or 1h):"
+		return navHelp, "Edit Time (1h 20m, +15m, -10m):"
 	case ModeWorkspace:
 		return navHelp, "Switch Workspace (type name):"
 	case ModeAddLinkTitle:

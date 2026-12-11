@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
 )
@@ -48,6 +47,9 @@ const (
 type Model struct {
 	// Store reads and writes logs and links.
 	Store *storage.Store
+	// startWorkspace is the workspace current when the Model was created.
+	// It stays in the [/] cycle even if it never gets a directory.
+	startWorkspace string
 	// day is the day being shown, its tasks and the selected task.
 	day day
 	// Mode is the current interaction mode.
@@ -83,26 +85,21 @@ func NewModel(s *storage.Store) Model {
 
 	linkList := list.New([]list.Item{}, linkDelegate{}, 0, 0)
 	linkList.Title = "Search Links"
+	// The help line from modeText is the only key help shown, and
+	// updateLinkSearch handles all navigation keys itself.
 	linkList.SetShowStatusBar(false)
+	linkList.SetShowHelp(false)
 	// q must type into the filter, never quit; ctrl+c is handled in Update.
 	linkList.DisableQuitKeybindings()
 
-	linkList.KeyMap.CursorUp = key.NewBinding(
-		key.WithKeys("up", "k", "ctrl+p"),
-		key.WithHelp("↑/k/ctrl+p", "up"),
-	)
-	linkList.KeyMap.CursorDown = key.NewBinding(
-		key.WithKeys("down", "j", "ctrl+n"),
-		key.WithHelp("↓/j/ctrl+n", "down"),
-	)
-
 	m := Model{
-		Store:     s,
-		day:       day{date: time.Now()},
-		Mode:      ModeNav,
-		TextInput: textInput,
-		LinkInput: linkInput,
-		LinkList:  linkList,
+		Store:          s,
+		startWorkspace: s.Workspace(),
+		day:            day{date: time.Now()},
+		Mode:           ModeNav,
+		TextInput:      textInput,
+		LinkInput:      linkInput,
+		LinkList:       linkList,
 	}
 	m.loadDay()
 	return m
