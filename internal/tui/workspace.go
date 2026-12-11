@@ -10,17 +10,17 @@ import (
 // switchWorkspace makes name the current workspace and loads the current
 // day from it. It never writes a daily log. Errors (including an invalid
 // name, or a switch that could not be remembered for the next start) are
-// shown via Error.
+// shown via Err.
 func (m *Model) switchWorkspace(name string) {
 	err := m.Store.SetWorkspace(name)
 	if err != nil && !errors.Is(err, storage.ErrWorkspaceNotRemembered) {
-		m.Error = err
+		m.Err = err
 		return
 	}
 	m.day.cursor = 0
 	m.loadDay()
-	if err != nil && m.Error == nil {
-		m.Error = err
+	if err != nil && m.Err == nil {
+		m.Err = err
 	}
 }
 
@@ -33,7 +33,7 @@ func (m *Model) switchWorkspace(name string) {
 func (m *Model) cycleWorkspace(delta int) {
 	workspaces, err := m.Store.ListWorkspaces()
 	if err != nil {
-		m.Error = err
+		m.Err = err
 		return
 	}
 	current := m.Store.Workspace()

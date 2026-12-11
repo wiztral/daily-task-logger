@@ -1,13 +1,13 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"fmt"
 	"io"
 
 	"github.com/charmbracelet/bubbles/list"
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+
+	"daily-task-logger/internal/storage"
 )
 
 // linkItem adapts a storage.Link to a list item.
@@ -97,7 +97,7 @@ func (m *Model) useLink(link storage.Link) {
 
 // startLinkSearch enters link-search mode with the given intent, with the
 // list already in filtering mode so typing narrows it immediately. If the
-// links cannot be loaded it stays in the current mode and sets Error.
+// links cannot be loaded it stays in the current mode and sets Err.
 func (m *Model) startLinkSearch(intent LinkIntent) {
 	m.LinkList.ResetFilter()
 	m.LinkList.SetFilterState(list.Filtering)
@@ -110,11 +110,11 @@ func (m *Model) startLinkSearch(intent LinkIntent) {
 }
 
 // loadLinksIntoList fills LinkList from the current workspace's links. On
-// failure it sets Error and returns false.
+// failure it sets Err and returns false.
 func (m *Model) loadLinksIntoList() bool {
 	links, err := m.Store.LoadLinks()
 	if err != nil {
-		m.Error = err
+		m.Err = err
 		return false
 	}
 	items := make([]list.Item, len(links))
@@ -129,45 +129,24 @@ func (m *Model) loadLinksIntoList() bool {
 	return true
 }
 
-// updateAddLink handles a key in ModeAddLinkTitle and ModeAddLinkURL. Enter
-// on the title moves on to the URL; enter on the URL validates it (see
-// normalizeURL) and saves the new link, or shows an error and keeps the URL
-// input open. Empty input cancels.
-func (m Model) updateAddLink(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "esc":
-		m.Mode = ModeNav
-		return m, nil
+// submitLinkTitle keeps val as the new link's title and moves on to
+// ModeAddLinkURL.
+func (m *Model) submitLinkTitle(val string) tea.Cmd {
+	m.NewLinkTitle = val
+	return m.beginInput(ModeAddLinkURL, "")
+}
 
-	case "enter":
-		val := m.LinkInput.Value()
-		if val == "" {
-			m.Mode = ModeNav
-			return m, nil
-		}
-
-		switch m.Mode {
-		case ModeAddLinkTitle:
-			m.NewLinkTitle = val
-			m.Mode = ModeAddLinkURL
-			m.LinkInput.Placeholder = ""
-			m.LinkInput.SetValue("")
-			return m, textinput.Blink
-		case ModeAddLinkURL:
-			linkURL, err := normalizeURL(val)
-			if err != nil {
-				m.Error = err
-				return m, nil
-			}
-			m.Mode = ModeNav
-			if err := m.Store.AddLink(storage.Link{Title: m.NewLinkTitle, URL: linkURL}); err != nil {
-				m.Error = err
-			}
-			return m, nil
-		}
+// submitLinkURL validates val (see normalizeURL) and saves the new link. On
+// invalid input it shows the error and keeps the URL input open.
+func (m *Model) submitLinkURL(val string) tea.Cmd {
+	linkURL, err := normalizeURL(val)
+	if err != nil {
+		m.Err = err
+		m.Mode = ModeAddLinkURL
+		return nil
 	}
-
-	var cmd tea.Cmd
-	m.LinkInput, cmd = m.LinkInput.Update(msg)
-	return m, cmd
+	if err := m.Store.AddLink(storage.Link{Title: m.NewLinkTitle, URL: linkURL}); err != nil {
+		m.Err = err
+	}
+	return nil
 }

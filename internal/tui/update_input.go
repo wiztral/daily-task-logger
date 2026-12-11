@@ -1,69 +1,83 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"daily-task-logger/internal/storage"
 )
 
-// updateInput handles a key in the TextInput modes (ModeAddTask,
-// ModeEditTask, ModeEditTime, ModeWorkspace).
+// updateInput handles a key in the input modes (every mode with an input
+// in modes). Esc cancels; enter returns to ModeNav and, unless the input is
+// empty, hands the value to the mode's submit handler.
 func (m Model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	spec := modes[m.Mode]
+	input := spec.input(&m)
+
 	switch msg.String() {
 	case "esc":
 		m.Mode = ModeNav
 		return m, nil
 
 	case "enter":
-		m.submitInput(m.TextInput.Value())
-		return m, nil
+		val := input.Value()
+		m.Mode = ModeNav
+		if val == "" {
+			return m, nil
+		}
+		return m, spec.submit(&m, val)
 	}
 
 	var cmd tea.Cmd
-	m.TextInput, cmd = m.TextInput.Update(msg)
+	*input, cmd = input.Update(msg)
 	return m, cmd
 }
 
-// submitInput applies the entered value for the current input mode and
-// returns to ModeNav. Empty input cancels, except in ModeEditTime where
-// whitespace-only input also cancels.
-func (m *Model) submitInput(val string) {
-	mode := m.Mode
-	m.Mode = ModeNav
-
-	if val == "" && mode != ModeEditTime {
-		return
-	}
-	if mode == ModeWorkspace {
-		// Switching workspace only loads; saving here would leave an
-		// empty log behind in the new workspace.
-		m.switchWorkspace(val)
-		return
-	}
+// submitAddTask appends a task described by val and saves the day.
+func (m *Model) submitAddTask(val string) tea.Cmd {
 	if !m.canEdit() {
-		return
+		return nil
 	}
+	m.day.tasks = append(m.day.tasks, storage.Task{Description: val})
+	m.saveDay()
+	return nil
+}
 
-	switch mode {
-	case ModeAddTask:
-		m.day.tasks = append(m.day.tasks, storage.Task{Description: val})
-	case ModeEditTask:
-		task := m.day.selected()
-		if task == nil {
-			return
-		}
-		task.Description = val
-	case ModeEditTime:
-		if strings.TrimSpace(val) == "" {
-			return
-		}
-		if err := m.setOrAdjustTime(val); err != nil {
-			m.Error = err
-			return
-		}
+// submitEditTask sets the selected task's description to val and saves the
+// day.
+func (m *Model) submitEditTask(val string) tea.Cmd {
+	if !m.canEdit() {
+		return nil
+	}
+	task := m.day.selected()
+	if task == nil {
+		return nil
+	}
+	task.Description = val
+	m.saveDay()
+	return nil
+}
+
+// submitEditTime applies val to the selected task's time (see
+// setOrAdjustTime) and saves the day. Whitespace-only input cancels.
+func (m *Model) submitEditTime(val string) tea.Cmd {
+	if !m.canEdit() || strings.TrimSpace(val) == "" {
+		return nil
+	}
+	if err := m.setOrAdjustTime(val); err != nil {
+		m.Err = err
+		return nil
 	}
 	m.saveDay()
+	return nil
+}
+
+// submitWorkspace switches to the workspace named val. It only loads;
+// saving here would leave an empty log behind in the new workspace.
+func (m *Model) submitWorkspace(val string) tea.Cmd {
+	m.switchWorkspace(val)
+	return nil
 }
 
 // setOrAdjustTime applies user time input to the selected task: "+15m" adds,

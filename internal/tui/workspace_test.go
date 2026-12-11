@@ -28,8 +28,8 @@ func TestCycleWorkspaceWraps(t *testing.T) {
 	}
 	for _, step := range steps {
 		m = press(t, m, step.key)
-		if m.Error != nil {
-			t.Fatalf("%s: unexpected error: %v", step.key, m.Error)
+		if m.Err != nil {
+			t.Fatalf("%s: unexpected error: %v", step.key, m.Err)
 		}
 		if got := s.Workspace(); got != step.want {
 			t.Fatalf("after %s: workspace = %q, want %q", step.key, got, step.want)
@@ -48,11 +48,11 @@ func TestCycleWorkspaceReturnsToDirlessCurrent(t *testing.T) {
 	}
 
 	m = press(t, m, "]")
-	if m.Error != nil || s.Workspace() != "work" {
-		t.Fatalf("first ]: workspace = %q err=%v, want work", s.Workspace(), m.Error)
+	if m.Err != nil || s.Workspace() != "work" {
+		t.Fatalf("first ]: workspace = %q err=%v, want work", s.Workspace(), m.Err)
 	}
 	m = press(t, m, "]")
-	if m.Error != nil || s.Workspace() != start {
-		t.Fatalf("second ]: workspace = %q err=%v, want %q", s.Workspace(), m.Error, start)
+	if m.Err != nil || s.Workspace() != start {
+		t.Fatalf("second ]: workspace = %q err=%v, want %q", s.Workspace(), m.Err, start)
 	}
 }

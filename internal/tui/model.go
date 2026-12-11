@@ -1,12 +1,13 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"fmt"
 	"time"
 
 	"github.com/charmbracelet/bubbles/list"
 	"github.com/charmbracelet/bubbles/textinput"
+
+	"daily-task-logger/internal/storage"
 )
 
 // Mode is the TUI's current interaction mode; it decides how keys are
@@ -65,9 +66,9 @@ type Model struct {
 	// NewLinkTitle holds the title entered in ModeAddLinkTitle until the
 	// URL is entered.
 	NewLinkTitle string
-	// Error is the last storage or input error, shown in the View. It is
+	// Err is the last storage or input error, shown in the View. It is
 	// cleared on the next keypress.
-	Error error
+	Err error
 	// Width and Height are the terminal size.
 	Width  int
 	Height int
@@ -105,11 +106,6 @@ func NewModel(s *storage.Store) Model {
 	return m
 }
 
-// GetTotalTime returns the minutes logged across all tasks of the day.
-func (m Model) GetTotalTime() int {
-	return m.day.totalMinutes()
-}
-
 // loadDay replaces the day's tasks with the log for its date in the current
 // workspace and keeps the cursor on a task. If the log cannot be read, the
 // tasks are emptied, the day is marked read-only (loadErr) and the error is
@@ -119,7 +115,7 @@ func (m *Model) loadDay() {
 	if err != nil {
 		m.day.tasks = []storage.Task{}
 		m.day.loadErr = err
-		m.Error = err
+		m.Err = err
 	} else {
 		m.day.tasks = tasks
 		m.day.loadErr = nil
@@ -127,11 +123,11 @@ func (m *Model) loadDay() {
 	m.day.clampCursor()
 }
 
-// canEdit reports whether the current day may be modified. It sets Error
+// canEdit reports whether the current day may be modified. It sets Err
 // when the day is read-only because its log could not be read.
 func (m *Model) canEdit() bool {
 	if m.day.loadErr != nil {
-		m.Error = fmt.Errorf("day is read-only because its log could not be read: %w", m.day.loadErr)
+		m.Err = fmt.Errorf("day is read-only because its log could not be read: %w", m.day.loadErr)
 		return false
 	}
 	return true
@@ -145,6 +141,6 @@ func (m *Model) saveDay() {
 		return
 	}
 	if err := m.Store.SaveDay(m.day.date, m.day.tasks); err != nil {
-		m.Error = err
+		m.Err = err
 	}
 }

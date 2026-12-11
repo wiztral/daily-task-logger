@@ -1,9 +1,6 @@
 package tui
 
 import (
-	"time"
-
-	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 )
 
@@ -17,46 +14,34 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.day.moveCursor(1)
 
 	case "J", "shift+down":
-		if m.day.swap(1) {
-			m.saveDay()
-		}
+		m.moveTask(1)
 
 	case "k", "up":
 		m.day.moveCursor(-1)
 
 	case "K", "shift+up":
-		if m.day.swap(-1) {
-			m.saveDay()
-		}
+		m.moveTask(-1)
 
 	case "h", "left":
-		m.showDay(m.day.date.AddDate(0, 0, -1))
+		m.shiftDay(-1)
 
 	case "l", "right":
-		m.showDay(m.day.date.AddDate(0, 0, 1))
+		m.shiftDay(1)
 
 	case "o":
 		if !m.canEdit() {
 			return m, nil
 		}
-		m.Mode = ModeAddTask
-		m.TextInput.Placeholder = ""
-		m.TextInput.SetValue("")
-		return m, textinput.Blink
+		return m, m.beginInput(ModeAddTask, "")
 
 	case "i":
 		if task := m.day.selected(); task != nil {
-			m.Mode = ModeEditTask
-			m.TextInput.SetValue(task.Description)
-			return m, textinput.Blink
+			return m, m.beginInput(ModeEditTask, task.Description)
 		}
 
 	case "t":
 		if m.day.selected() != nil {
-			m.Mode = ModeEditTime
-			m.TextInput.Placeholder = ""
-			m.TextInput.SetValue("")
-			return m, textinput.Blink
+			return m, m.beginInput(ModeEditTime, "")
 		}
 
 	case "enter":
@@ -82,21 +67,15 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			// Store.RollOver's errors (done, already rolled over, unreadable
 			// next day) are shown as they are.
 			if err := m.Store.RollOver(m.day.date, *task); err != nil {
-				m.Error = err
+				m.Err = err
 			}
 		}
 
 	case "w":
-		m.Mode = ModeWorkspace
-		m.TextInput.Placeholder = ""
-		m.TextInput.SetValue(m.Store.Workspace())
-		return m, textinput.Blink
+		return m, m.beginInput(ModeWorkspace, m.Store.Workspace())
 
 	case "a":
-		m.Mode = ModeAddLinkTitle
-		m.LinkInput.Placeholder = ""
-		m.LinkInput.SetValue("")
-		return m, textinput.Blink
+		return m, m.beginInput(ModeAddLinkTitle, "")
 
 	case "s":
 		if m.day.selected() != nil {
@@ -111,7 +90,7 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "v":
 		if task := m.day.selected(); task != nil && task.URL != "" {
 			if err := openURL(task.URL); err != nil {
-				m.Error = err
+				m.Err = err
 			}
 		}
 
@@ -124,9 +103,18 @@ func (m Model) updateNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// showDay loads and shows date's log with the first task selected.
-func (m *Model) showDay(date time.Time) {
-	m.day.date = date
+// moveTask swaps the selected task with the one delta places away and
+// saves the day if it moved.
+func (m *Model) moveTask(delta int) {
+	if m.day.swap(delta) {
+		m.saveDay()
+	}
+}
+
+// shiftDay loads and shows the log delta days away with the first task
+// selected.
+func (m *Model) shiftDay(delta int) {
+	m.day.date = m.day.date.AddDate(0, 0, delta)
 	m.day.cursor = 0
 	m.loadDay()
 }

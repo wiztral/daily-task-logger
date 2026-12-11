@@ -1,8 +1,9 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"time"
+
+	"daily-task-logger/internal/storage"
 )
 
 // day is the log of one date as shown in the TUI: its tasks, the selected

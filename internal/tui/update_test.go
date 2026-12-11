@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +9,8 @@ import (
 
 	"github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
+
+	"daily-task-logger/internal/storage"
 )
 
 func newTestModel(t *testing.T) (Model, *storage.Store) {
@@ -59,8 +60,8 @@ func TestLoadErrorShownAndDayNotOverwritten(t *testing.T) {
 	if !sameDay(m.day.date, m0Date) {
 		t.Skip("date changed during test")
 	}
-	if m.Error == nil || m.day.loadErr == nil {
-		t.Fatalf("expected load error, got Error=%v LoadErr=%v", m.Error, m.day.loadErr)
+	if m.Err == nil || m.day.loadErr == nil {
+		t.Fatalf("expected load error, got Err=%v LoadErr=%v", m.Err, m.day.loadErr)
 	}
 	if !strings.Contains(m.View(), "Error:") {
 		t.Errorf("View does not show the load error:\n%s", m.View())
@@ -73,8 +74,8 @@ func TestLoadErrorShownAndDayNotOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	m = press(t, m, "o")
-	if m.Mode != ModeNav || m.Error == nil {
-		t.Errorf("adding a task to an unreadable day was not refused (mode=%v, err=%v)", m.Mode, m.Error)
+	if m.Mode != ModeNav || m.Err == nil {
+		t.Errorf("adding a task to an unreadable day was not refused (mode=%v, err=%v)", m.Mode, m.Err)
 	}
 	if !strings.Contains(strings.ToLower(m.View()), "read-only") {
 		t.Errorf("View does not explain the day is read-only:\n%s", m.View())
@@ -84,7 +85,7 @@ func TestLoadErrorShownAndDayNotOverwritten(t *testing.T) {
 	m.Mode = ModeAddTask
 	m.TextInput.SetValue("new task")
 	m = press(t, m, "enter")
-	if m.Error == nil {
+	if m.Err == nil {
 		t.Error("expected an error refusing to save an unreadable day")
 	}
 
@@ -105,7 +106,7 @@ func TestInvalidWorkspaceNameShowsError(t *testing.T) {
 	m.TextInput.SetValue("../evil")
 	m = press(t, m, "enter")
 
-	if m.Error == nil {
+	if m.Err == nil {
 		t.Fatal("expected a validation error for an invalid workspace name")
 	}
 	if s.Workspace() != before {
@@ -117,8 +118,8 @@ func TestInvalidWorkspaceNameShowsError(t *testing.T) {
 
 	// The error clears on the next keypress.
 	m = press(t, m, "j")
-	if m.Error != nil {
-		t.Errorf("error not cleared on keypress: %v", m.Error)
+	if m.Err != nil {
+		t.Errorf("error not cleared on keypress: %v", m.Err)
 	}
 }
 
@@ -128,15 +129,15 @@ func TestWorkspaceSwitchDoesNotCreateEmptyLog(t *testing.T) {
 	m = press(t, m, "w")
 	m.TextInput.SetValue("other")
 	m = press(t, m, "enter")
-	if m.Error != nil {
-		t.Fatalf("unexpected error: %v", m.Error)
+	if m.Err != nil {
+		t.Fatalf("unexpected error: %v", m.Err)
 	}
 	if s.Workspace() != "other" {
 		t.Fatalf("workspace = %q, want other", s.Workspace())
 	}
 	m = press(t, m, "]", "[", "h", "l", "l")
-	if m.Error != nil {
-		t.Fatalf("unexpected error: %v", m.Error)
+	if m.Err != nil {
+		t.Fatalf("unexpected error: %v", m.Err)
 	}
 
 	logs, err := filepath.Glob(filepath.Join(s.BaseDir(), "*", "*.md"))
@@ -195,21 +196,21 @@ func TestInvalidTimeInputShowsError(t *testing.T) {
 	m = press(t, m, "o")
 	m.TextInput.SetValue("task")
 	m = press(t, m, "enter")
-	if m.Error != nil || len(m.day.tasks) != 1 {
-		t.Fatalf("setup failed: err=%v tasks=%v", m.Error, m.day.tasks)
+	if m.Err != nil || len(m.day.tasks) != 1 {
+		t.Fatalf("setup failed: err=%v tasks=%v", m.Err, m.day.tasks)
 	}
 
 	m = press(t, m, "t")
 	m.TextInput.SetValue("30m")
 	m = press(t, m, "enter")
-	if m.Error != nil || m.day.tasks[0].TimeMinutes != 30 {
-		t.Fatalf("valid time not applied: err=%v time=%d", m.Error, m.day.tasks[0].TimeMinutes)
+	if m.Err != nil || m.day.tasks[0].TimeMinutes != 30 {
+		t.Fatalf("valid time not applied: err=%v time=%d", m.Err, m.day.tasks[0].TimeMinutes)
 	}
 
 	m = press(t, m, "t")
 	m.TextInput.SetValue("+-5m")
 	m = press(t, m, "enter")
-	if m.Error == nil {
+	if m.Err == nil {
 		t.Fatal("expected an error for invalid time input")
 	}
 	if m.day.tasks[0].TimeMinutes != 30 {
@@ -225,8 +226,8 @@ func addTask(t *testing.T, m Model, desc string) Model {
 	m = press(t, m, "o")
 	m.TextInput.SetValue(desc)
 	m = press(t, m, "enter")
-	if m.Error != nil {
-		t.Fatalf("adding task %q: %v", desc, m.Error)
+	if m.Err != nil {
+		t.Fatalf("adding task %q: %v", desc, m.Err)
 	}
 	return m
 }
@@ -240,8 +241,8 @@ func TestRolloverRefusesDoneTask(t *testing.T) {
 	}
 
 	m = press(t, m, "y")
-	if m.Error == nil || !strings.Contains(m.Error.Error(), "done") {
-		t.Errorf("expected a refusal for a done task, got %v", m.Error)
+	if m.Err == nil || !strings.Contains(m.Err.Error(), "done") {
+		t.Errorf("expected a refusal for a done task, got %v", m.Err)
 	}
 	tomorrow, err := s.LoadDay(m.day.date.AddDate(0, 0, 1))
 	if err != nil {
@@ -258,12 +259,12 @@ func TestRolloverTwiceDoesNotDuplicate(t *testing.T) {
 	m.day.tasks[0].TimeMinutes = 30
 
 	m = press(t, m, "y")
-	if m.Error != nil {
-		t.Fatalf("first rollover failed: %v", m.Error)
+	if m.Err != nil {
+		t.Fatalf("first rollover failed: %v", m.Err)
 	}
 	m = press(t, m, "y")
-	if m.Error == nil || !strings.Contains(m.Error.Error(), "already rolled over") {
-		t.Errorf("second rollover not reported as already done: %v", m.Error)
+	if m.Err == nil || !strings.Contains(m.Err.Error(), "already rolled over") {
+		t.Errorf("second rollover not reported as already done: %v", m.Err)
 	}
 
 	tomorrow, err := s.LoadDay(m.day.date.AddDate(0, 0, 1))
@@ -349,8 +350,8 @@ func newLinkSearchModel(t *testing.T) Model {
 		t.Fatal(err)
 	}
 	m = press(t, m, "S")
-	if m.Mode != ModeSearchLinks || m.Error != nil {
-		t.Fatalf("link search not started: mode=%v err=%v", m.Mode, m.Error)
+	if m.Mode != ModeSearchLinks || m.Err != nil {
+		t.Fatalf("link search not started: mode=%v err=%v", m.Mode, m.Err)
 	}
 	return m
 }
@@ -461,8 +462,8 @@ func addLink(t *testing.T, m Model, title, url string) Model {
 func TestAddLinkPrependsHTTPS(t *testing.T) {
 	m, s := newTestModel(t)
 	m = addLink(t, m, "Example", "example.com")
-	if m.Error != nil || m.Mode != ModeNav {
-		t.Fatalf("add failed: mode=%v err=%v", m.Mode, m.Error)
+	if m.Err != nil || m.Mode != ModeNav {
+		t.Fatalf("add failed: mode=%v err=%v", m.Mode, m.Err)
 	}
 	links, err := s.LoadLinks()
 	if err != nil {
@@ -476,7 +477,7 @@ func TestAddLinkPrependsHTTPS(t *testing.T) {
 func TestAddLinkRejectsUnsupportedScheme(t *testing.T) {
 	m, s := newTestModel(t)
 	m = addLink(t, m, "FTP", "ftp://x")
-	if m.Error == nil {
+	if m.Err == nil {
 		t.Fatal("expected an error for ftp://x")
 	}
 	if m.Mode != ModeAddLinkURL || m.LinkInput.Value() != "ftp://x" {
@@ -492,3 +493,18 @@ func TestAddLinkRejectsUnsupportedScheme(t *testing.T) {
 }
 
 func sameDay(a, b time.Time) bool { return a.Format("2006-01-02") == b.Format("2006-01-02") }
+
+func TestEveryModeHasSpec(t *testing.T) {
+	for mode := ModeNav; mode <= ModeAddLinkURL; mode++ {
+		spec, ok := modes[mode]
+		if !ok {
+			t.Fatalf("mode %d has no entry in modes", mode)
+		}
+		if spec.help == "" {
+			t.Errorf("mode %d has no help text", mode)
+		}
+		if (spec.input == nil) != (spec.submit == nil) || (spec.input == nil) != (spec.prompt == "") {
+			t.Errorf("mode %d: input, submit and prompt must be set together", mode)
+		}
+	}
+}

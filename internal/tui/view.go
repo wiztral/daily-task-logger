@@ -1,11 +1,10 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
+	"daily-task-logger/internal/storage"
 )
 
 // View implements tea.Model: the link list in ModeSearchLinks, otherwise
@@ -83,7 +82,7 @@ func (m Model) viewDay() string {
 	}
 
 	// Footer (Mode Status)
-	s.WriteString(FooterStyle.Render(m.getFooter()))
+	s.WriteString(FooterStyle.Render(m.footer()))
 
 	return s.String()
 }
@@ -92,8 +91,8 @@ func (m Model) viewDay() string {
 // read-only notice while the current day's log is unreadable.
 func (m Model) errorLine() string {
 	switch {
-	case m.Error != nil:
-		return ErrorStyle.Render("Error: " + m.Error.Error())
+	case m.Err != nil:
+		return ErrorStyle.Render("Error: " + m.Err.Error())
 	case m.day.loadErr != nil:
 		return ErrorStyle.Render("Read-only: " + m.day.loadErr.Error())
 	}
@@ -111,41 +110,12 @@ var navHelp = strings.Join([]string{
 // modeText returns the key hints and the input prompt for the current mode.
 // The prompt is empty in modes without an input.
 func (m Model) modeText() (help, prompt string) {
-	switch m.Mode {
-	case ModeSearchLinks:
-		return "type: filter • ↑/↓ ctrl+p/ctrl+n: up/down • enter: select • esc: cancel", ""
-	case ModeAddTask:
-		return navHelp, "Add Task:"
-	case ModeEditTask:
-		return navHelp, "Edit Task:"
-	case ModeEditTime:
-		return navHelp, "Edit Time (1h 20m, +15m, -10m):"
-	case ModeWorkspace:
-		return navHelp, "Switch Workspace (type name):"
-	case ModeAddLinkTitle:
-		return navHelp, "Add Link Title:"
-	case ModeAddLinkURL:
-		return navHelp, "Add Link URL:"
-	default:
-		return navHelp, ""
-	}
+	spec := modes[m.Mode]
+	return spec.help, spec.prompt
 }
 
-// activeInput returns the text input the current mode reads from, or nil
-// in ModeNav and ModeSearchLinks.
-func (m *Model) activeInput() *textinput.Model {
-	switch m.Mode {
-	case ModeNav, ModeSearchLinks:
-		return nil
-	case ModeAddLinkTitle, ModeAddLinkURL:
-		return &m.LinkInput
-	default:
-		return &m.TextInput
-	}
-}
-
-// getFooter renders the mode indicator shown below the tasks.
-func (m Model) getFooter() string {
+// footer renders the mode indicator shown below the tasks.
+func (m Model) footer() string {
 	if m.Mode == ModeNav {
 		return ""
 	}

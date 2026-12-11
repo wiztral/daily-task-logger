@@ -20,7 +20,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.LinkList.SetSize(msg.Width, max(msg.Height-2, 0))
 	case tea.KeyMsg:
 		// A keypress starts a new action; drop the previous action's error.
-		m.Error = nil
+		m.Err = nil
 	}
 
 	if m.Mode == ModeSearchLinks {
@@ -32,12 +32,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	switch m.Mode {
-	case ModeNav:
+	if m.Mode == ModeNav {
 		return m.updateNav(keyMsg)
-	case ModeAddLinkTitle, ModeAddLinkURL:
-		return m.updateAddLink(keyMsg)
-	default:
-		return m.updateInput(keyMsg)
 	}
+	return m.updateInput(keyMsg)
 }

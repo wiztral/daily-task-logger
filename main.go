@@ -1,12 +1,13 @@
 package main
 
 import (
-	"daily-task-logger/internal/storage"
-	"daily-task-logger/internal/tui"
 	"fmt"
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"daily-task-logger/internal/storage"
+	"daily-task-logger/internal/tui"
 )
 
 func main() {

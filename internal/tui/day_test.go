@@ -1,8 +1,9 @@
 package tui
 
 import (
-	"daily-task-logger/internal/storage"
 	"testing"
+
+	"daily-task-logger/internal/storage"
 )
 
 func TestDayCursorAndEdits(t *testing.T) {
