@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -27,18 +28,20 @@ var unitMinutes = map[string]int{
 }
 
 // ParseDuration parses an unsigned duration such as "1h 20m", "1h20m",
-// "90m", "2h", "10min", "1hr" or "45" (a bare number is minutes) and returns
-// it in minutes. Matching is case-insensitive and surrounding whitespace is
-// ignored. It accepts everything FormatMinutes writes. Signs are not part of
+// "90m", "2h", "10min", "1hr" or "45" and returns it in minutes. A bare
+// number means minutes and is only valid as the whole input; each unit may
+// appear at most once ("1h 1h" is rejected). Matching is case-insensitive and
+// surrounding whitespace is ignored. It accepts everything FormatMinutes writes. Signs are not part of
 // a duration: callers that support relative input strip one "+" or "-"
 // themselves, so "+-5m" is rejected.
 func ParseDuration(s string) (int, error) {
 	in := strings.ToLower(strings.TrimSpace(s))
 	if in == "" {
-		return 0, fmt.Errorf("empty duration")
+		return 0, errors.New("empty duration")
 	}
 
 	total := 0
+	seen := map[int]bool{} // multipliers already used
 	rest := in
 	for rest != "" {
 		digits := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' })
@@ -64,6 +67,13 @@ func ParseDuration(s string) (int, error) {
 			return 0, fmt.Errorf("invalid duration %q: unknown unit %q", s, unit)
 		}
 		rest = strings.TrimLeftFunc(rest[letters:], unicode.IsSpace)
+		if unit == "" && (len(seen) > 0 || rest != "") {
+			return 0, fmt.Errorf("invalid duration %q: a number without a unit must be the whole duration", s)
+		}
+		if seen[mult] {
+			return 0, fmt.Errorf("invalid duration %q: unit repeated", s)
+		}
+		seen[mult] = true
 
 		if n > maxDurationMinutes/mult {
 			return 0, fmt.Errorf("invalid duration %q: too large", s)

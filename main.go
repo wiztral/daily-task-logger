@@ -15,6 +15,9 @@ func main() {
 		fmt.Fprintf(os.Stderr, "Error initializing store: %v\n", err)
 		os.Exit(1)
 	}
+	for _, w := range store.Warnings() {
+		fmt.Fprintf(os.Stderr, "Warning: %s\n", w)
+	}
 
 	m := tui.NewModel(store)
 	p := tea.NewProgram(m, tea.WithAltScreen())

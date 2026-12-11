@@ -9,7 +9,7 @@ import (
 func TestCycleWorkspaceWraps(t *testing.T) {
 	m, s := newTestModel(t)
 	for _, name := range []string{"alpha", "beta", "gamma"} {
-		if err := os.MkdirAll(filepath.Join(s.BaseDir, name), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(s.BaseDir(), name), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

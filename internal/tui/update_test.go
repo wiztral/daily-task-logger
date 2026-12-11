@@ -139,7 +139,7 @@ func TestWorkspaceSwitchDoesNotCreateEmptyLog(t *testing.T) {
 		t.Fatalf("unexpected error: %v", m.Error)
 	}
 
-	logs, err := filepath.Glob(filepath.Join(s.BaseDir, "*", "*.md"))
+	logs, err := filepath.Glob(filepath.Join(s.BaseDir(), "*", "*.md"))
 	if err != nil {
 		t.Fatal(err)
 	}

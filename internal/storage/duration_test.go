@@ -24,7 +24,6 @@ func TestParseDuration(t *testing.T) {
 		{"1 hour 30 min", 90, false},
 		{"3hours", 180, false},
 		{"45", 45, false},
-		{"1h 30", 90, false},
 		{"  1H 5M  ", 65, false},
 		{"1HR15MINS", 75, false},
 
@@ -42,6 +41,14 @@ func TestParseDuration(t *testing.T) {
 		{"1h,20m", 0, true},
 		{"99999999999999999999m", 0, true},
 		{"9999999999h", 0, true},
+		// A bare number is only valid on its own; units may not repeat.
+		{"1h 30", 0, true},
+		{"10 20", 0, true},
+		{"1h 2 0", 0, true},
+		{"30 1h", 0, true},
+		{"1h 1h", 0, true},
+		{"1h 1hr", 0, true},
+		{"5m 10min", 0, true},
 	}
 	for _, tt := range tests {
 		got, err := ParseDuration(tt.in)

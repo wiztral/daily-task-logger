@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -80,7 +81,8 @@ func TestAtomicWriteLeavesNoTempFiles(t *testing.T) {
 
 func TestWorkspaceNameValidation(t *testing.T) {
 	s := newTestStore(t)
-	bad := []string{"", "..", ".", "../x", "../../x", "a/b", `a\b`, "/abs", `C:\x`, "C:", ".hidden", " pad", "a\x00b"}
+	bad := []string{"", "..", ".", "../x", "../../x", "a/b", `a\b`, "/abs", `C:\x`, "C:", ".hidden", " pad", "a\x00b",
+		"foo.", "foo ", "CON", "con", "Nul.txt", "com1", "LPT9.md", "aux .x", "conin$"}
 	for _, name := range bad {
 		if err := s.SetWorkspace(name); err == nil {
 			t.Errorf("SetWorkspace(%q) succeeded, want error", name)
@@ -89,12 +91,12 @@ func TestWorkspaceNameValidation(t *testing.T) {
 			t.Fatalf("SetWorkspace(%q) changed workspace to %q", name, s.Workspace())
 		}
 	}
-	for _, name := range []string{"work", "my project", "a.b", "proj-2"} {
+	for _, name := range []string{"work", "my project", "a.b", "proj-2", "console", "com10", "nul-x"} {
 		if err := s.SetWorkspace(name); err != nil {
 			t.Errorf("SetWorkspace(%q) = %v", name, err)
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(s.BaseDir, "proj-2")); err != nil || !fi.IsDir() {
+	if fi, err := os.Stat(filepath.Join(s.BaseDir(), "proj-2")); err != nil || !fi.IsDir() {
 		t.Fatalf("SetWorkspace did not create dir: %v", err)
 	}
 }
@@ -206,8 +208,12 @@ func TestMigrationMovesOnlyLegacyLogs(t *testing.T) {
 	write("README.md", "not a log")
 	write("notes-2025-01-02.md", "not a log")
 
-	if _, err := NewStoreAt(dir); err != nil {
+	s, err := NewStoreAt(dir)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if w := s.Warnings(); len(w) != 1 || !strings.Contains(w[0], "2025-01-03.md") {
+		t.Errorf("Warnings() = %q, want one about 2025-01-03.md", w)
 	}
 
 	read := func(rel string) string {
@@ -244,5 +250,142 @@ func TestMigrationNoOpOnFreshDir(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Fatalf("fresh store created %d entries, want none", len(entries))
+	}
+}
+
+func TestCRLFFileKeepsLinksAndTimes(t *testing.T) {
+	s := newTestStore(t)
+	path := s.FilePath(testDate)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "# Day\r\n- [x] [docs](https://e.x) (Time: 1h 5m)\r\n- [ ] plain\r\nnote\r\n"
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := s.LoadDay(testDate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Task{
+		{Done: true, Description: "docs", URL: "https://e.x", TimeMinutes: 65},
+		{Description: "plain"},
+	}
+	if !reflect.DeepEqual(tasks, want) {
+		t.Fatalf("tasks = %+v, want %+v", tasks, want)
+	}
+	if err := s.SaveDay(testDate, tasks); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(path)
+	if strings.Contains(string(got), "\r") {
+		t.Fatalf("saved file still contains CR:\n%q", got)
+	}
+	wantFile := "# Day\n- [x] [docs](https://e.x) (Time: 1h 5m)\n- [ ] plain (Time: 0m)\nnote\n"
+	if string(got) != wantFile {
+		t.Fatalf("saved file = %q, want %q", got, wantFile)
+	}
+}
+
+func TestNotesFollowTheirTask(t *testing.T) {
+	s := newTestStore(t)
+	path := s.FilePath(testDate)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := strings.Join([]string{
+		"# Top",
+		"- [ ] a (Time: 0m)",
+		"> note a",
+		"- [ ] b (Time: 0m)",
+		"> note b",
+		"- [ ] c (Time: 0m)",
+		"## End",
+	}, "\n") + "\n"
+	write := func() {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(name string, tasks []Task, want ...string) {
+		t.Helper()
+		write()
+		if err := s.SaveDay(testDate, tasks); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := os.ReadFile(path)
+		if w := strings.Join(want, "\n") + "\n"; string(got) != w {
+			t.Errorf("%s:\n%s\nwant:\n%s", name, got, w)
+		}
+	}
+	a, b, c := Task{Description: "a"}, Task{Description: "b"}, Task{Description: "c"}
+
+	check("reorder", []Task{c, b, a},
+		"# Top", "- [ ] c (Time: 0m)", "- [ ] b (Time: 0m)", "> note b", "- [ ] a (Time: 0m)", "> note a", "## End")
+	check("delete middle", []Task{a, c},
+		"# Top", "- [ ] a (Time: 0m)", "> note a", "> note b", "- [ ] c (Time: 0m)", "## End")
+	check("delete first", []Task{b, c},
+		"# Top", "> note a", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)", "## End")
+	check("edit in place", []Task{{Description: "a2"}, b, c},
+		"# Top", "- [ ] a2 (Time: 0m)", "> note a", "- [ ] b (Time: 0m)", "> note b", "- [ ] c (Time: 0m)", "## End")
+}
+
+func TestSetWorkspaceReusesExistingCase(t *testing.T) {
+	s := newTestStore(t)
+	if err := os.MkdirAll(filepath.Join(s.BaseDir(), "Work"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspace("WORK"); err != nil {
+		t.Fatal(err)
+	}
+	if s.Workspace() != "Work" {
+		t.Fatalf("Workspace() = %q, want Work", s.Workspace())
+	}
+	ws, err := s.ListWorkspaces()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(ws, []string{"Work"}) {
+		t.Fatalf("ListWorkspaces() = %v", ws)
+	}
+}
+
+func TestSetWorkspaceNotRememberedStillSwitches(t *testing.T) {
+	s := newTestStore(t)
+	// A directory where the .last_workspace file should go makes the write fail.
+	if err := os.MkdirAll(filepath.Join(s.BaseDir(), ".last_workspace", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := s.SetWorkspace("work")
+	if !errors.Is(err, ErrWorkspaceNotRemembered) {
+		t.Fatalf("SetWorkspace error = %v, want ErrWorkspaceNotRemembered", err)
+	}
+	if s.Workspace() != "work" {
+		t.Fatalf("Workspace() = %q, want work", s.Workspace())
+	}
+}
+
+func TestSetWorkspaceCreateFailureKeepsWorkspace(t *testing.T) {
+	s := newTestStore(t)
+	// A file where the workspace directory should go makes MkdirAll fail.
+	if err := os.WriteFile(filepath.Join(s.BaseDir(), "blocked"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetWorkspace("blocked"); err == nil || errors.Is(err, ErrWorkspaceNotRemembered) {
+		t.Fatalf("SetWorkspace error = %v, want a fatal error", err)
+	}
+	if s.Workspace() != "default" {
+		t.Fatalf("Workspace() = %q, want default", s.Workspace())
+	}
+}
+
+func TestListWorkspacesReportsReadError(t *testing.T) {
+	s := newTestStore(t)
+	if err := os.RemoveAll(s.BaseDir()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ListWorkspaces(); err == nil {
+		t.Fatal("ListWorkspaces on missing base dir succeeded, want error")
 	}
 }

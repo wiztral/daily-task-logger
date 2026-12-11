@@ -78,6 +78,12 @@ func TestTaskStringRoundTrip(t *testing.T) {
 		{Description: "trailing paren (Time: 1h)"},
 		{Description: "  spaced  "},
 		{Description: "bad suffix (Time: soon)", TimeMinutes: 15},
+		{Description: "see [x](y) and [z](https://e.x/a_(b))"},
+		{Description: "[lead](link) then [mid](m)"},
+		{Description: "stray [ and ] with [a](b c) and [a\\b](c)"},
+		{Description: `x\[a](b)`},
+		{Description: "see [x](y)", URL: "https://u"},
+		{Description: "[](u) and [e]()"},
 	}
 	for _, want := range tasks {
 		line := want.String()
@@ -85,5 +91,19 @@ func TestTaskStringRoundTrip(t *testing.T) {
 		if got == nil || *got != want {
 			t.Errorf("round trip via %q: got %+v, want %+v", line, got, want)
 		}
+	}
+}
+
+func TestInlineLinksNotEscaped(t *testing.T) {
+	// Older files may contain inline links mid-description; they must be read
+	// and written back unchanged, not escaped.
+	line := "- [ ] see [x](https://y.z/(1)) and [a] (Time: 5m)"
+	got := ParseLine(line)
+	if got == nil || got.Description != "see [x](https://y.z/(1)) and [a]" || got.URL != "" {
+		t.Fatalf("ParseLine = %+v", got)
+	}
+	want := `- [ ] see [x](https://y.z/(1)) and \[a\] (Time: 5m)`
+	if s := got.String(); s != want {
+		t.Fatalf("String() = %q, want %q", s, want)
 	}
 }
